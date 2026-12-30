@@ -1,6 +1,6 @@
 # sakshamxcode.github.io
 
-My page, with a 3D toy of me living on the bottom edge of your browser window. He begs for music and then he dances, all the time. A menu at the top decides what else happens to him.
+My page, with a 3D toy of me living on the bottom edge of your browser window. He begs for music and then he dances, all the time. A menu at the top decides what else happens to him, and every project below is a small scene you can play with.
 
 **See it (sound on):** https://sakshamxcode.github.io
 
@@ -12,7 +12,17 @@ My page, with a 3D toy of me living on the bottom edge of your browser window. H
 - **Music:** three original songs, written in Python for this page: a funky one for his own dance, a club track, and kuthu, the street drums of South India. He follows them bar by bar, so every move ends on a beat.
 - Links and scrolling keep working underneath. "Music: off" keeps it quiet, and the lights stay off if your system asks for reduced motion.
 
-No framework and no build step: `index.html` is the page, `mini.js` is the toy, `club.js` is the light show, `sound.js` is the music and the sound effects, `guests.js` lets the guests in, and `assets/` holds his sprites, rendered in Blender. Every guest is a few small files in `guests/`, loaded only when somebody picks a show that needs it.
+## Every project is a scene
+
+- **Forge:** answer the test of day 1. A hammer strikes, and the floor he dances on, 84 tiles for 84 days, turns to gold day by day.
+- **ALEX:** ask the small computer what your agents are doing. It asks you before it stops anything.
+- **Troupe Lite:** run the same job twice on a stage, without and with house rules, and see who finds the empty login.
+- **trAIn:** a station board asks interview questions, tickets answer, and a locomotive has opinions.
+- **Your Goldfish** is a pond full of date ideas, and **The Saksham World** is a robot who was not sleeping.
+
+He watches, and reacts to what you do. The scenes are examples of how each project behaves; nothing you press leaves your browser.
+
+No framework and no build step: `index.html` is the page, `mini.js` is the toy, `play.js` and `play.css` are the scenes, `club.js` is the light show, `sound.js` is the music and the sound effects, `guests.js` lets the guests in, and `assets/` holds his sprites, rendered in Blender. Every guest is a few small files in `guests/`, loaded only when somebody picks a show that needs it.
 
 Run it locally with `python -m http.server` and open http://localhost:8000.
 
