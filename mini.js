@@ -1,0 +1,164 @@
+/* The live toy. He stands on the bottom edge of the browser window and dances from side to side.
+   When he gets bored he picks something up and throws it at whoever is looking.
+   jelly  : simulated blobs, sticks to the screen, wobbles, slides off slowly. The mouse can wipe it.
+   hammer : cracks the glass, the screen goes red and buzzes, then the glass falls out.
+   Nothing here blocks the page: scrolling and links keep working underneath. */
+(() => {
+const D = window.MINI, PR = window.PROPS, Q = new URLSearchParams(location.search), manual = Q.has('manual');
+const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
+const page = document.querySelector('main'), cv = document.getElementById('toy'), cx = cv.getContext('2d'), poke = document.getElementById('poke'), sw = document.getElementById('sw');
+const img = s => { const i = new Image(); i.src = 'assets/' + s + '.webp'; return i };
+const sheets = [...Array(D.n).keys()].map(i => img('mini' + i)), props = {}; for (const k in PR) props[k] = img(k);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), lerp = (a, b, t) => a + (b - a) * t, ease = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t) }, out = (t, p = 3) => 1 - Math.pow(1 - clamp(t, 0, 1), p), rnd = (a, b) => a + Math.random() * (b - a);
+let W, H, dpr, S;                                   // S = size of the toy on this screen
+const fit = () => { dpr = Math.min(devicePixelRatio || 1, 1.75); W = innerWidth; H = innerHeight; cv.width = W * dpr; cv.height = H * dpr; S = (+Q.get('size') || clamp(Math.min(H * .285, W * .37), 125, 270)) / 318; jelly && jelly.fit() };
+
+/* ------------------------------------------------------------------ jelly: metaballs on the GPU */
+const NB = 60, FS = `precision highp float;uniform vec2 R;uniform float T,F;uniform vec3 B[${NB}];uniform vec3 C1,C2;
+float hs(vec2 p){p=fract(p*vec2(127.1,311.7));p+=dot(p,p+34.5);return fract(p.x*p.y);}
+float ns(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hs(i),hs(i+vec2(1,0)),f.x),mix(hs(i+vec2(0,1)),hs(i+vec2(1,1)),f.x),f.y);}
+void main(){vec2 p=gl_FragCoord.xy/R.y;float f=0.;vec2 g=vec2(0.);
+ for(int i=0;i<${NB};i++){vec2 d=p-B[i].xy;float r=B[i].z,q=dot(d,d)+1e-5,v=r*r/q;f+=v*v;g+=-4.*v*v*d/q;}
+ float a=smoothstep(1.,1.10,f);if(f<.62){gl_FragColor=vec4(0.);return;}
+ float e=exp(-.55*max(f-1.,0.)),h=1.-e;vec2 dh=.55*e*g*step(1.,f);
+ vec2 s=vec2(p.x,p.y+F);float k=.004;vec2 rp=vec2(ns(s*5.+vec2(k*5.,0.))-ns(s*5.-vec2(k*5.,0.)),ns(s*5.+vec2(0.,k*5.))-ns(s*5.-vec2(0.,k*5.)))/(2.*k);
+ vec2 r2=vec2(ns(s*13.+3.+vec2(k*13.,0.))-ns(s*13.+3.-vec2(k*13.,0.)),ns(s*13.+3.+vec2(0.,k*13.))-ns(s*13.+3.-vec2(0.,k*13.)))/(2.*k);
+ vec3 n=normalize(vec3(-dh*.085-rp*.105*h-r2*.016*h,1.));
+ vec3 rf=reflect(vec3(0.,0.,-1.),n);
+ float box=smoothstep(.10,.16,rf.x+.62)*smoothstep(.10,.16,-.16-rf.x+.10)*smoothstep(.06,.12,rf.y-.26)*smoothstep(.06,.12,.80-rf.y);
+ float sp=pow(max(dot(n,normalize(vec3(.38,.52,.76))),0.),90.);
+ float back=max(dot(n.xy,normalize(vec2(.5,-.8))),0.);
+ vec3 c=mix(C1,C2,.18+.62*h*(.55+.45*ns(s*2.3+7.)));c*=mix(.55,1.,smoothstep(0.,.30,h));c+=C1*back*.75;
+ vec2 cell=floor(s*8.),u=fract(s*8.)-.5;float rr=hs(cell+.5);if(rr>.55){vec2 o=(vec2(hs(cell+1.7),hs(cell+4.1))-.5)*.6;float b=length(u-o),z=.05+.09*hs(cell+9.);c+=(smoothstep(z,z-.03,b)*.10+smoothstep(.022,0.,abs(b-z))*.16+smoothstep(.03,0.,length(u-o-vec2(-.35,.35)*z))*.5)*h;}
+ float al=a*(.80+.14*h);vec3 col=c*al+vec3(1.)*(box*.62+sp*.8)*a;float sh=(1.-a)*smoothstep(.62,1.,f)*.20;
+ gl_FragColor=vec4(col,max(al,min(1.,(box*.62+sp*.8)*a))+sh);}`;
+const jelly = (() => {
+  const c = document.getElementById('goo'), gl = c.getContext('webgl', { premultipliedAlpha: true, alpha: true, preserveDrawingBuffer: manual }); if (!gl) return null;
+  const sh = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) console.error(gl.getShaderInfoLog(o)); return o };
+  const P = gl.createProgram(); gl.attachShader(P, sh(gl.VERTEX_SHADER, 'attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}')); gl.attachShader(P, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(P); gl.useProgram(P);
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.bindAttribLocation(P, 0, 'p'); gl.vertexAttribPointer(gl.getAttribLocation(P, 'p'), 2, gl.FLOAT, false, 0, 0);
+  const U = n => gl.getUniformLocation(P, n), uR = U('R'), uT = U('T'), uF = U('F'), uB = U('B'), u1 = U('C1'), u2 = U('C2'), buf = new Float32Array(NB * 3);
+  const COL = { red: [[1, .16, .34], [.80, .0, .13]], orange: [[1, .55, .08], [.96, .28, .0]], lime: [[.62, .96, .16], [.25, .72, .04]] };
+  let bl = [], t = 0, on = false, slid = 0, last = null;
+  const o = {
+    get on() { return on }, fit() { const k = Math.min(1, 900 / Math.max(W, H)); c.width = Math.round(W * k); c.height = Math.round(H * k); gl.viewport(0, 0, c.width, c.height) },
+    splat(px, py, flavour) {                         // px,py in window pixels
+      const A = W / H, x0 = px / H, y0 = 1 - py / H, n = NB - 14, cols = Math.max(3, Math.round(Math.sqrt(n * A))), rows = Math.max(3, Math.floor(n / cols)); bl = []; t = 0; slid = 0; on = true; c.hidden = false;
+      const cw = (A + .10) / cols, ch = 1.10 / rows, R0 = .66 * Math.sqrt(cw * ch), lane = [...Array(cols)].map(() => rnd(.55, 1.25));
+      for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) { const x = -.05 + (i + .5 + rnd(-.24, .24)) * cw, y = -.05 + (j + .5 + rnd(-.24, .24)) * ch; bl.push({ x: x0, y: y0, tx: x, ty: y, r: R0 * rnd(.86, 1.16), d: Math.hypot(x - x0, y - y0), v: lane[i] * rnd(.88, 1.12), w: rnd(0, 6.3), wait: rnd(.75, 1.25), ox: 0, oy: 0, vx: 0, vy: 0, s: 0 }) }
+      while (bl.length < NB) { const x = rnd(0, A), y = rnd(.25, 1.02); bl.push({ x: x0, y: y0, tx: x, ty: y, r: rnd(.022, .046), d: Math.hypot(x - x0, y - y0), v: rnd(.30, .62), w: rnd(0, 6.3), wait: rnd(1.6, 2.8), ox: 0, oy: 0, vx: 0, vy: 0, s: 0, small: 1 }) }
+      gl.uniform3fv(u1, COL[flavour][0]); gl.uniform3fv(u2, COL[flavour][1]);
+    },
+    wipe(px, py, dx, dy) { if (!on) return; const x = px / H, y = 1 - py / H; for (const b of bl) { const ex = b.x - x, ey = b.y - y, q = Math.hypot(ex, ey), r = b.r + .05; if (q < r) { const k = 1 - q / r; b.vx += dx / H * 9 * k; b.vy -= dy / H * 9 * k; if (Math.abs(dx) + Math.abs(dy) > 3) b.r *= 1 - .035 * k } } },
+    step(dt) {
+      if (!on) return; t += dt; let left = 0;
+      for (let i = 0; i < NB; i++) {
+        const b = bl[i], k = t - b.d * .10, e = k <= 0 ? 0 : 1 - Math.exp(-11 * k) * Math.cos(15 * k);     // shoots outwards, overshoots, settles
+        const run = ease((t - b.wait) / 1.8); b.s += dt * .235 * b.v * run * (1 + .45 * Math.sin(t * 1.7 + b.w)) * (1 + .22 * Math.max(0, t - 3));
+        b.vx *= Math.exp(-3.5 * dt); b.vy *= Math.exp(-3.5 * dt); b.ox += b.vx * dt; b.oy += b.vy * dt;
+        const wob = Math.exp(-1.6 * t) * .012 + .0022; b.x = lerp(b.sx ?? (b.sx = b.x), b.tx, e) + b.ox + Math.sin(t * 9 + b.w) * wob; b.y = lerp(b.sy ?? (b.sy = b.y), b.ty, e) + b.oy - b.s + Math.cos(t * 8 + b.w) * wob;
+        const rr = b.r * (.35 + .65 * clamp(e, 0, 1.12)) * (b.small && t > 5 ? clamp(1 - (t - 5) / 2.5, 0, 1) : 1); buf[i * 3] = b.x; buf[i * 3 + 1] = b.y; buf[i * 3 + 2] = Math.max(1e-4, rr); if (b.y > -b.r * 1.3 && rr > .01) left++;
+      }
+      slid += dt * .235 * ease((t - 1) / 1.8) * (1 + .22 * Math.max(0, t - 3)); gl.uniform2f(uR, c.width, c.height); gl.uniform1f(uT, t); gl.uniform1f(uF, slid); gl.uniform3fv(uB, buf); gl.drawArrays(gl.TRIANGLES, 0, 3);
+      if (!left || t > 12) { on = false; gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); c.hidden = true }
+    }
+  }; return o
+})();
+if (jelly) addEventListener('pointermove', e => { if (jelly.on) jelly.wipe(e.clientX, e.clientY, e.movementX || 0, e.movementY || 0) }, { passive: true });
+
+/* ------------------------------------------------------------------ hammer: cracked glass and a red, buzzing screen */
+let hit = null; const noise = document.createElement('canvas'); noise.width = 192; noise.height = 108; const nx = noise.getContext('2d'); let nT = 0;
+const grain = () => { const d = nx.createImageData(192, 108); for (let i = 0; i < d.data.length; i += 4) { const v = Math.random(); const w = v > .93; d.data[i] = w ? 255 : 90 * v; d.data[i + 1] = w ? 170 : 0; d.data[i + 2] = w ? 140 : 0; d.data[i + 3] = w ? 150 : 95 * v } nx.putImageData(d, 0, 0) };
+function smash(x, y) {
+  const n = 19, rays = [], a0 = rnd(0, 6.28), rad = [0, .045, .10, .19, .33, .56, .95, 1.7].map(v => v * Math.max(W, H) * .8);
+  for (let i = 0; i < n; i++) { const a = a0 + (i + rnd(-.32, .32)) * 6.283 / n; rays.push(rad.map((r, j) => { const b = a + (j ? rnd(-.09, .09) / Math.sqrt(j) : 0), q = r * rnd(.88, 1.12); return [x + Math.cos(b) * q, y + Math.sin(b) * q] })) }
+  const cells = []; for (let i = 0; i < n; i++) for (let j = 0; j < rad.length - 1; j++) { const p = rays[i], q = rays[(i + 1) % n], poly = j ? [p[j], p[j + 1], q[j + 1], q[j]] : [p[0], p[1], q[1]], mx = poly.reduce((s, v) => s + v[0], 0) / poly.length, my = poly.reduce((s, v) => s + v[1], 0) / poly.length; if (mx < -200 || mx > W + 200 || my < -200 || my > H + 200) continue; cells.push({ poly, mx, my, j, a: rnd(.02, j < 2 ? .42 : .17), ring: Math.random() < (j < 4 ? .85 : .5), vx: rnd(-50, 50) + (mx - x) * .12, vy: rnd(-90, 40), w: rnd(-1.6, 1.6), d: rnd(0, .35) + Math.hypot(mx - x, my - y) / Math.max(W, H) * .25 }) }
+  hit = { t: 0, x, y, cells, say: ['BONK!', 'OUCH!', '404: SCREEN'][bonks++ % 3] }; grain();
+}
+let bonks = 0;
+function drawHit(dt) {
+  const h = hit; h.t += dt; const t = h.t, grow = out(t / .10, 2), FALL = 2.75, max = Math.hypot(W, H);
+  // the page itself rattles
+  const b = t < 1.75 ? (t < .12 ? 1.6 : 1) * Math.exp(-1.15 * t) : 0; if (b > .02) page.style.transform = `translate(${rnd(-9, 9) * b}px,${rnd(-8, 8) * b}px) rotate(${rnd(-.35, .35) * b}deg)`; else if (page.style.transform) page.style.transform = '';
+  // red. It comes up once, breathes slowly and fades: the buzz is movement and grain, never a strobe
+  const red = ease(t / .07) * (1 - ease((t - 1.65) / .7)); if (red > 0) {
+    nT += dt; if (nT > (manual ? .19 : .045)) { nT = 0; grain() }
+    const j = () => rnd(-5, 5) * b, g = cx.createRadialGradient(h.x, h.y, 0, h.x, h.y, max * .75), k = red * (.92 + .08 * Math.sin(t * 9)); g.addColorStop(0, `rgba(255,30,10,${.74 * k})`); g.addColorStop(.55, `rgba(232,4,10,${.86 * k})`); g.addColorStop(1, `rgba(96,0,6,${.96 * k})`);
+    cx.fillStyle = g; cx.fillRect(0, 0, W, H); cx.globalAlpha = red; cx.imageSmoothingEnabled = false; cx.drawImage(noise, 0, 0, W, H); cx.imageSmoothingEnabled = true;
+    cx.fillStyle = 'rgba(60,0,0,.16)'; const o = (t * 60) % 6; for (let y = -6 + o; y < H; y += 6) cx.fillRect(0, y, W, 2.4);
+    for (let i = 0; i < 5; i++) { const y = ((i * .23 + t * (.35 + i * .11)) % 1) * H; cx.fillStyle = i % 2 ? 'rgba(255,120,90,.18)' : 'rgba(80,0,0,.22)'; cx.fillRect(j() * 4, y, W, 6 + i * 5) }
+    // live wires: jagged lines running across the screen
+    cx.lineJoin = 'miter'; for (let i = 0; i < 5; i++) { const y0 = H * (.12 + i * .2) + Math.sin(t * (3 + i) + i * 2) * H * .05, am = (10 + 26 * b) * (i % 2 ? .7 : 1.2); cx.beginPath(); for (let x = -20; x < W + 40; x += 18 + 10 * (i % 3)) cx.lineTo(x, y0 + rnd(-am, am) * (Math.random() < .12 ? 2.6 : 1)); cx.strokeStyle = 'rgba(255,60,40,.55)'; cx.lineWidth = 9; cx.stroke(); cx.strokeStyle = 'rgba(255,214,190,.95)'; cx.lineWidth = 2.4; cx.stroke() }
+    cx.font = '900 100px Un'; const fs = Math.min(H * .27, W * .84 / cx.measureText(h.say).width * 100), s = t < .22 ? lerp(1.9, 1, out(t / .22)) : 1; cx.save(); cx.translate(W / 2 + j() * 1.6, H * .42 + j() * 1.6); cx.rotate(-.05); cx.scale(s, s); cx.font = `900 ${fs}px Un`; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.lineJoin = 'round'; cx.globalAlpha = red * ease(t / .08);
+    cx.lineWidth = fs * .16; cx.strokeStyle = '#17150f'; cx.strokeText(h.say, fs * .035, fs * .05); cx.strokeText(h.say, 0, 0); cx.fillStyle = 'rgba(0,240,255,.75)'; cx.fillText(h.say, -5 - 6 * b, 0); cx.fillStyle = '#fff6e2'; cx.fillText(h.say, 0, 0); cx.restore(); cx.globalAlpha = 1
+  }
+  // glass
+  let alive = false; const R = grow * max * 1.3; cx.lineJoin = 'round';
+  for (const c of h.cells) {
+    const f = Math.max(0, t - FALL - c.d), dy = c.vy * f + 1500 * f * f, al = 1 - ease((f - .25) / .55); if (al <= 0 || c.my + dy > H + 400) continue; alive = true; if (Math.hypot(c.mx - h.x, c.my - h.y) > R) continue;
+    cx.save(); cx.translate(c.mx + c.vx * f, c.my + dy); cx.rotate(c.w * f); cx.translate(-c.mx, -c.my); cx.globalAlpha = al; cx.beginPath(); c.poly.forEach((p, i) => i ? cx.lineTo(p[0], p[1]) : cx.moveTo(p[0], p[1])); cx.closePath(); cx.fillStyle = `rgba(228,241,255,${c.a + .34 * ease(f * 6)})`; cx.fill();
+    const P = c.poly; cx.beginPath(); if (f > 0) { P.forEach((p, i) => i ? cx.lineTo(p[0], p[1]) : cx.moveTo(p[0], p[1])); cx.closePath() } else { cx.moveTo(P[0][0], P[0][1]); cx.lineTo(P[1][0], P[1][1]); if (c.ring) cx.lineTo(P[2][0], P[2][1]) }
+    cx.strokeStyle = 'rgba(20,16,12,.55)'; cx.lineWidth = c.j < 3 ? 5 : 4; cx.stroke(); cx.strokeStyle = 'rgba(255,255,255,.95)'; cx.lineWidth = c.j < 3 ? 2.8 : 2.1; cx.translate(-1.2, -1.2); cx.stroke(); cx.restore()
+  }
+  if (!alive && t > FALL) { hit = null; page.style.transform = '' }
+}
+
+/* ------------------------------------------------------------------ the toy himself */
+const FPS = D.fps, len = c => D.clips[c].length / FPS, G = D.ground; let me = { x: 0, clip: 'twist', t: 0, flip: 1, hold: null }, plan = [], dir = 1, since = 0, nextThrow = 6.5, thrown = 0, fly = null, falling = null, bubble = null, auto = !calm && localStorage.getItem('throws') !== 'off';
+const BAG = ['jelly-red', 'hammer', 'jelly-lime', 'hammer', 'jelly-orange', 'hammer'], hop = () => 104 * S;
+const queue = (clip, o = {}) => plan.push({ clip, ...o });
+function think() {                                                   // what next?
+  const m = 95 * S, busy = fly || hit || (jelly && jelly.on);
+  if (want || (auto && since > nextThrow && !busy)) { const quick = want; want = false; if (!quick) queue('bored'); queue('pick', { grab: BAG[thrown % BAG.length] }); queue('throw'); since = 0; nextThrow = thrown ? rnd(30, 42) : rnd(13, 16);   // two quick ones to say hello, then he lets people read
+    const ham = BAG[thrown % BAG.length] === 'hammer'; thrown++; for (let i = 0; i < 4; i++) queue(ham ? 'oops' : 'laugh'); return }
+  if (dir > 0) { if (me.x + 4 * hop() > W - m) { dir = -1; queue('spin'); return } const c = Math.floor(steps++ / 2) % 2 ? 'swing' : 'twist'; queue(c, { hops: 1 }) }
+  else { if (me.x < m + 60 * S) { dir = 1; queue('spin'); return } queue('moon', { slide: -330 * S }) }
+}
+let steps = 0, want = false, cur = null;
+function advance(dt) {
+  since += dt; if (!cur) { if (!plan.length) think(); cur = plan.shift(); me.clip = cur.clip; me.t = 0; cur.x0 = me.x; if (cur.clip === 'bored') bubble = { t: 0 } }
+  me.t += dt; const T = me.t, L = len(cur.clip);
+  if (cur.hops) { const h = .4, i = Math.min(1, Math.floor(T / h)), u = clamp(T / h - i, 0, 1); me.x = cur.x0 + hop() * (i + ease((u - .35) / .65)) }
+  if (cur.slide) me.x = cur.x0 + cur.slide * Math.min(T, L);
+  if (cur.grab && T > .36) me.hold = cur.grab;
+  if (cur.clip === 'throw' && T > .50 && me.hold) { const [hx, hy] = hand(); launch(me.hold, hx, hy); me.hold = null }
+  if (T >= L - 1e-6) { if (cur.hops) me.x = cur.x0 + 2 * hop(); if (cur.slide) me.x = cur.x0 + cur.slide * L; cur = null }
+}
+const at = (x, y) => [me.x + (x - G[0]) * S, H - 3 + (y - G[1]) * S];
+const frameNo = () => Math.min(D.clips[me.clip].length - 1, Math.floor(me.t * FPS));
+const hand = () => { const h = D.hands[me.clip][frameNo()]; return at(h[0], h[1]) };
+function prop(n, x, y, size, rot, sx = 1, sy = 1, gx = .5, gy = .5, a = 1) { const i = props[n], b = PR[n]; if (!i.complete || !i.naturalWidth) return; cx.save(); cx.globalAlpha = a; cx.translate(x, y); cx.rotate(rot); cx.scale(sx, sy); cx.drawImage(i, (b[0] - gx) * size, (b[1] - gy) * size, b[2] * size, b[3] * size); cx.restore() }
+function drawHeld(T) {
+  const [hx, hy] = hand(); if (me.hold === 'hammer') { const r = me.clip === 'pick' ? lerp(1.5, .15, ease((T - .4) / .35)) : T < .4 ? lerp(.15, -.75, out(T / .34)) : lerp(-.75, .5, (T - .4) / .12); prop('hammer-side', hx, hy, 330 * S, r, 1, 1, .5, .655) } else { const w = Math.sin(performance.now() / 45) * .05; prop(me.hold, hx, hy - 16 * S, 190 * S, 0, 1 + w, 1 - w, .5, .66) }
+}
+function drawToy(dt) {
+  const f = D.clips[me.clip][frameNo()], [x, y] = at(f[5], f[6]), s = sheets[f[0]]; const T = me.t;
+  const lift = clamp((G[1] - f[6] - f[4]) / 60, 0, 1); cx.save(); cx.translate(me.x, H - 5); cx.scale(1, .13); const sg = cx.createRadialGradient(0, 0, 0, 0, 0, 105 * S); sg.addColorStop(0, `rgba(40,24,0,${.5 - .28 * lift})`); sg.addColorStop(1, 'rgba(40,24,0,0)'); cx.fillStyle = sg; cx.beginPath(); cx.arc(0, 0, 105 * S, 0, 7); cx.fill(); cx.restore();
+  const cocked = me.hold && me.clip === 'throw' && T > .10 && T < .42; if (cocked) drawHeld(T);
+  if (s.complete) cx.drawImage(s, f[1], f[2], f[3], f[4], x, y, f[3] * S, f[4] * S);
+  if (me.hold && !cocked) drawHeld(T);
+  if (bubble) { const b = bubble; b.t += dt; const t = b.t, txt = t < .5 ? '' : t < 1.4 ? 'so bored…' : t < 3.05 ? '. . .'.slice(0, 1 + 2 * (Math.floor(t * 3) % 3)) : '!'; if (t > 4) bubble = null; else if (txt) { const fs = clamp(30 * S, 17, 24), side = me.x > W * .62 ? -1 : 1, py = H - 326 * S; cx.font = `700 ${txt === '!' ? fs * 1.6 : fs}px Sg`; const w = Math.max(fs * 2.4, cx.measureText(txt).width + fs * 1.5), h = fs * 2.1, px = side > 0 ? me.x + 84 * S : me.x - 84 * S - w, q = side > 0 ? px : px + w; cx.fillStyle = '#17150f'; cx.beginPath(); cx.roundRect(px - 3, py - h / 2 - 3, w + 6, h + 6, h / 2); cx.fill(); cx.beginPath(); cx.arc(q - 2 * side, py + h * .62, 8 * S + 3, 0, 7); cx.arc(q - 14 * S * side, py + h * .95, 5 * S + 3, 0, 7); cx.fill(); cx.fillStyle = txt === '!' ? '#ffd34d' : '#fff'; cx.beginPath(); cx.roundRect(px, py - h / 2, w, h, h / 2); cx.fill(); cx.beginPath(); cx.arc(q - 2 * side, py + h * .62, 8 * S, 0, 7); cx.fill(); cx.beginPath(); cx.arc(q - 14 * S * side, py + h * .95, 5 * S, 0, 7); cx.fill(); cx.fillStyle = '#17150f'; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.fillText(txt, px + w / 2, py + 1) } }
+}
+function launch(n, x, y) { fly = { n, t: 0, x, y, tx: W * rnd(.44, .56), ty: H * rnd(.38, .46), d: n === 'hammer' ? .66 : .56, s0: (n === 'hammer' ? 330 : 190) * S, s1: n === 'hammer' ? Math.max(W * .75, H) * 2.1 : Math.max(W * .62, H * .9) * 1.45 } }
+function drawFly(dt) {
+  const f = fly; f.t += dt; const one = (u, a) => { u = clamp(u, 0, 1); const sz = f.s0 * Math.pow(f.s1 / f.s0, Math.pow(u, 1.55)), w = (sz - f.s0) / (f.s1 - f.s0), k = .45 * u + .55 * w, x = lerp(f.x, f.tx, k), y = lerp(f.y, f.ty, k) - Math.sin(Math.PI * Math.min(1, u * 1.15)) * H * .20 * (1 - w); if (f.n === 'hammer') { const i = Math.floor(lerp(-23, 1.99, u)); prop('hammer-' + String(((i % 12) + 12) % 12).padStart(2, '0'), x, y, sz, 0, 1, 1, .5, u > .9 ? .36 : .5, a) } else { const q = Math.sin(f.t * 38) * .10; prop(f.n, x, y, sz, u * 5.4, 1 + q, 1 - q, .5, .52, a) } };
+  const u = f.t / f.d; if (u > .25) one(u - .055, .28); one(u, 1);
+  if (u >= 1) { fly = null; if (f.n === 'hammer') { smash(f.tx, f.ty); falling = { t: 0, x: f.tx, y: f.ty, s: Math.min(W, H) * 1.5 } } else jelly ? jelly.splat(f.tx, f.ty, f.n.slice(6)) : 0 }
+}
+function drawFalling(dt) { const f = falling; f.t += dt; const t = f.t, y = f.y - 260 * t + 1500 * t * t, s = f.s * (1 - .35 * Math.min(1, t)); if (y - s * .4 > H) { falling = null; return } prop('hammer-side', f.x + 210 * t, y, s, t * 2.4) }
+
+/* ------------------------------------------------------------------ run */
+fit(); addEventListener('resize', fit); me.x = Math.min(W * .16, 260); let lastT = 0;
+function tick(dt) {
+  dt = Math.min(dt, .05); if (!calm || want || cur && (cur.clip === 'pick' || cur.clip === 'throw') || fly) advance(dt); else { me.clip = 'bored'; me.t = 0 }
+  me.x = clamp(me.x, 40 * S, W - 40 * S); cx.setTransform(dpr, 0, 0, dpr, 0, 0); cx.clearRect(0, 0, W, H); drawToy(dt); if (fly) drawFly(dt); if (hit) drawHit(dt); if (falling) drawFalling(dt); if (jelly) jelly.step(dt);
+  poke.style.transform = `translate(${me.x - 62 * S}px,${H - 300 * S}px)`; poke.style.width = 124 * S + 'px'; poke.style.height = 296 * S + 'px'
+}
+if (!manual) requestAnimationFrame(function f(t) { tick((t - lastT) / 1000); lastT = t; requestAnimationFrame(f) });
+const label = () => { sw.setAttribute('aria-pressed', auto); sw.textContent = auto ? 'He throws: on' : 'He throws: off' }; label();
+sw.onclick = () => { auto = !auto; localStorage.setItem('throws', auto ? 'on' : 'off'); since = auto ? nextThrow - 1.5 : 0; label() };
+const provoke = () => { if (!fly && !hit && !(cur && /pick|throw/.test(cur.clip)) && !plan.some(p => p.grab)) { want = true; plan = []; bubble = null; if (cur && /laugh|oops|bored/.test(cur.clip)) cur = null } };
+poke.onclick = e => { const a = e && e.clientX && document.elementsFromPoint(e.clientX, e.clientY).map(x => x.closest('a')).find(Boolean); a ? a.click() : provoke() };
+const script = (x, list) => { me.x = x; cur = null; want = false; since = -1e9; plan = list.map(o => typeof o === 'string' ? { clip: o } : o) };
+window.TOY = { tick, script, get S() { return S }, get left() { return plan.length + (cur ? 1 : 0) }, smash, jelly, get state() { return { x: Math.round(me.x), clip: me.clip, hold: me.hold, fly: !!fly, hit: hit && +hit.t.toFixed(2), goo: !!(jelly && jelly.on), thrown } }, throwNow(n) { if (n) while (!BAG[thrown % BAG.length].startsWith(n)) thrown++; provoke() } };
+})();

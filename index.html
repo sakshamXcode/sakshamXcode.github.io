@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Saksham Singh</title>
+<link rel="icon" type="image/webp" href="assets/jelly-red.webp">
+<meta name="description" content="Full-stack and AI developer. Four AI tools you can use, and a toy that throws things at your screen when he gets bored.">
+<style>
+@font-face{font-family:Un;src:url(assets/fonts/Unbounded-Black.ttf);font-weight:900;font-display:swap}
+@font-face{font-family:Sg;src:url(assets/fonts/SpaceGrotesk-Medium.ttf);font-weight:500;font-display:swap}
+@font-face{font-family:Sg;src:url(assets/fonts/SpaceGrotesk-Bold.ttf);font-weight:700;font-display:swap}
+*{box-sizing:border-box;margin:0}
+html{scroll-behavior:smooth;scroll-padding-top:0;background:#fffaf0;color:#17150f;font:500 19px/1.42 Sg,system-ui,sans-serif}
+body{overflow-x:clip}
+a{color:inherit}
+:focus-visible{outline:4px solid #2f5bf0;outline-offset:3px;border-radius:12px}
+/* top bar */
+nav{position:fixed;z-index:4;top:16px;left:clamp(12px,2.4vw,40px);right:clamp(12px,2.4vw,40px);display:flex;gap:8px}
+nav a,nav button{font:900 14px Un;text-decoration:none;color:#17150f;background:#fff;border:3px solid #17150f;border-radius:99px;padding:8px 16px;cursor:pointer;transition:transform .15s}
+nav a:hover,nav button:hover{transform:translateY(-3px)}
+nav a.on{background:#17150f;color:#fff}
+nav button{margin-left:auto;background:#ffd66b}
+nav button[aria-pressed=false]{background:#fff}
+/* hero */
+#hero{min-height:100vh;min-height:100svh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:clamp(10px,1.9vh,20px);text-align:center;padding:66px 20px 36vh;background:radial-gradient(circle at 50% 38%,#fff 0,#fff8 26%,#fff0 60%),repeating-conic-gradient(from 0deg at 50% 38%,#fff3d3 0 6deg,#ffe3a0 6deg 12deg)}
+#hero h1{display:grid;justify-items:center;gap:1.4vh}
+#hero h1 img{display:block;height:min(19vh,11.2vw);width:auto}
+#hero p{font-size:clamp(20px,1.9vw,30px);font-weight:700;line-height:1.25;max-width:62em;text-wrap:balance}
+#hero small{font-size:clamp(16px,1.25vw,20px);background:#fff;border:3px solid #17150f;border-radius:99px;padding:8px 20px}
+/* one project = one wide row */
+.p{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.42fr);gap:clamp(24px,3vw,56px);align-items:center;padding:clamp(86px,12.5vh,130px) clamp(16px,2.6vw,56px) clamp(70px,12vh,140px);background:var(--bg)}
+.p .film{order:1}.p:nth-of-type(odd) .film{order:-1}.p:nth-of-type(odd){grid-template-columns:minmax(0,1.42fr) minmax(0,1fr)}
+.film{position:relative;border:4px solid #17150f;border-radius:32px;overflow:hidden;box-shadow:10px 12px 0 #17150f;background:#ffe9b8;aspect-ratio:1440/676}
+video{display:block;width:100%;height:100%;object-fit:cover}
+h2{font:900 clamp(28px,2.75vw,50px)/1.12 Un;letter-spacing:-.015em;margin-bottom:18px;text-wrap:balance}
+.name{font:900 17px Un;display:inline-block;background:var(--c);color:#fff;border-radius:99px;padding:7px 18px 8px;margin-bottom:14px}
+.when{background:#fff;border-radius:18px;border-left:9px solid var(--c);padding:12px 20px 14px;font-size:clamp(19px,1.4vw,23px);line-height:1.34}
+.when b{display:block;color:var(--c);font-size:.8em}
+ul{list-style:none;padding:0;margin:18px 0 24px;display:grid;gap:10px}
+li{padding-left:40px;position:relative}
+li:before{content:"";position:absolute;left:0;top:1px;width:26px;height:26px;border-radius:50%;background:var(--c)}
+li:after{content:"";position:absolute;left:9.5px;top:5px;width:7px;height:13px;border:solid #fff;border-width:0 3.4px 3.4px 0;transform:rotate(42deg)}
+.b{display:flex;flex-wrap:wrap;gap:12px}
+.b a{font:900 18px Un;text-decoration:none;border-radius:99px;padding:15px 28px 16px;background:var(--c);color:#fff;box-shadow:0 6px 0 #17150f;transition:transform .12s,box-shadow .12s}
+.b a.alt{background:#fff;color:#17150f;box-shadow:0 6px 0 #17150f,inset 0 0 0 3px #17150f}
+.b a:hover{transform:translateY(-2px);box-shadow:0 8px 0 #17150f}.b a.alt:hover{box-shadow:0 8px 0 #17150f,inset 0 0 0 3px #17150f}
+.b a:active{transform:translateY(5px);box-shadow:0 1px 0 #17150f}
+/* end */
+#end{background:repeating-conic-gradient(from 0deg at 50% 100%,#fff0c9 0 6deg,#ffdf93 6deg 12deg);display:grid;justify-items:center;gap:26px;padding:clamp(60px,10vh,120px) clamp(16px,2.6vw,56px) 36vh;text-align:center}
+#end h2{font-size:clamp(34px,4.6vw,76px);margin:0}
+.keys{display:flex;flex-wrap:wrap;justify-content:center;gap:14px}
+.keys a{font:900 clamp(16px,1.4vw,22px) Un;text-decoration:none;background:#fffaf0;border-radius:20px;padding:20px 34px;box-shadow:0 9px 0 #17150f,inset 0 0 0 3px #17150f;transition:transform .1s,box-shadow .1s}
+.keys a:nth-child(2){background:#ff8a2b}.keys a:nth-child(3){background:#f7c96a}.keys a:nth-child(4){background:#22c5b8}
+.keys a:hover{transform:translateY(4px);box-shadow:0 5px 0 #17150f,inset 0 0 0 3px #17150f}
+.keys a:active{transform:translateY(9px);box-shadow:0 0 0 #17150f,inset 0 0 0 3px #17150f}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:18px;width:min(1240px,100%)}
+.two img{width:100%;display:block;transition:transform .15s}.two a:hover img{transform:translateY(-4px)}
+/* the toy: always on the bottom edge of the window. What he throws covers the window but never blocks a click */
+#toy,#goo{position:fixed;inset:0;width:100vw;height:100vh;height:100dvh;pointer-events:none}
+#toy{z-index:6}#goo{z-index:7}
+#poke{position:fixed;left:0;top:0;z-index:5;border:0;background:none;padding:0;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+@media(max-width:1000px){.p,.p:nth-of-type(odd){grid-template-columns:minmax(0,1fr);gap:26px}.p .film{order:-1}}
+@media(max-width:767px){html{font-size:17px}nav{gap:4px;left:8px;right:8px;top:8px;flex-wrap:wrap}nav a{font-size:11.5px;padding:7px 10px;border-width:2px}nav button{font-size:11.5px;padding:7px 10px;border-width:2px;margin:0}
+.p{padding:92px 14px 64px}.film{border-width:3px;border-radius:20px;box-shadow:5px 6px 0 #17150f}.b a{font-size:15px;padding:13px 20px 14px}.two{grid-template-columns:1fr}.keys a{padding:16px 22px}#hero h1 img{height:min(11vh,12.8vw)}#hero{padding-bottom:36vh}}
+@media(max-height:760px) and (min-width:768px){#hero{padding-top:60px;padding-bottom:40vh;gap:9px}#hero h1{gap:6px}#hero h1 img{height:min(16.5vh,11.2vw)}#hero p{font-size:clamp(20px,1.6vw,25px)}#hero small{font-size:16px;padding:6px 18px}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important}}
+</style></head><body>
+<nav aria-label="Projects"><a href="#forge">Forge</a><a href="#alex">ALEX</a><a href="#troupe">Troupe</a><a href="#train">trAIn</a><a href="#end">Say hi</a><button id="sw" type="button">He throws: on</button></nav>
+<main>
+<header id="hero"><h1><img src="assets/name1.webp" alt="Saksham"><img src="assets/name2.webp" alt="Singh"></h1><p>Full-stack and AI developer. I build tools that teach you, listen to you and check the work.</p><small>He throws things when he gets bored. Click him if you can’t wait.</small></header>
+<section class="p" id="forge" style="--c:#d8400f;--bg:#fff6e2"><div class="film"><video src="assets/forge.mp4" muted loop playsinline preload="metadata" aria-label="The toy strikes an anvil and a glowing chip fills the picture: Forge."></video></div><div><span class="name">Forge</span><h2>A mentor that makes you finish.</h2><p class="when"><b>Use it when</b>You keep saving tutorials, but the project never gets built.</p><ul><li>Name a project. It writes a daily plan for 30, 60 or 84 days.</li><li>Every day: three short lessons, one build mission, one test.</li><li>It checks your code. Pass, and the next day unlocks.</li></ul><div class="b"><a href="https://github.com/sakshamXcode/forge">Open Forge</a></div></div></section>
+<section class="p" id="alex" style="--c:#00807a;--bg:#ffffff"><div class="film"><video src="assets/alex.mp4" muted loop playsinline preload="metadata" aria-label="The toy shouts Hey ALEX and a small computer fills the picture."></video></div><div><span class="name">ALEX</span><h2>An assistant that lives on your desk.</h2><p class="when"><b>Use it when</b>Your AI chats, news and running jobs are spread over ten tabs.</p><ul><li>Weather, developer news, AI sessions and costs on one screen.</li><li>Talk or type, with the AI you already use.</li><li>Risky permissions stay off until you say yes.</li></ul><div class="b"><a href="https://github.com/sakshamXcode/alex">Open ALEX</a></div></div></section>
+<section class="p" id="troupe" style="--c:#2f5bf0;--bg:#fff6e2"><div class="film"><video src="assets/troupe.mp4" muted loop playsinline preload="metadata" aria-label="The toy splits into five and throws five memory sticks: plan, scout, build, test, review."></video></div><div><span class="name">Troupe Lite</span><h2>House rules for AI coders.</h2><p class="when"><b>Use it when</b>Your AI coder says “done”, and it isn’t.</p><ul><li>Makes it plan, build, test and show proof before it says done.</li><li>Gives small jobs to small models and hard jobs to big ones.</li><li>In Claude Code it stops commits you never asked for.</li></ul><div class="b"><a href="https://github.com/sakshamXcode/troupe-lite">Open Troupe Lite</a></div></div></section>
+<section class="p" id="train" style="--c:#a86c00;--bg:#ffffff"><div class="film"><video src="assets/train.mp4" muted loop playsinline preload="metadata" aria-label="The toy charges a ball of energy that turns into a train and fills the picture."></video></div><div><span class="name">trAIn</span><h2>A career coach that is always free to talk.</h2><p class="when"><b>Use it when</b>An interview is coming and there is nobody to practise with.</p><ul><li>Mock interviews with instant feedback, and scores over time.</li><li>Writes your resume and cover letters with you.</li><li>Coding questions, salaries and skills in demand.</li></ul><div class="b"><a href="https://train-ai-coach.vercel.app">Try it live</a><a class="alt" href="https://github.com/sakshamXcode/trAIn-AI-Career-Coach">See the code</a></div></div></section>
+<footer id="end"><h2>That’s the lot. Say hi.</h2><div class="keys"><a href="https://www.linkedin.com/in/saksham-singh-a00158272/">LinkedIn</a><a href="mailto:sakshamsingh4848@gmail.com">Email me</a><a href="https://instagram.com/mera_sakshu_sakshu">Instagram</a><a href="https://x.com/SakshamSin70723">X</a></div><div class="two"><a href="https://your-goldfish.vercel.app"><img src="assets/mini-goldfish.svg" alt="Your Goldfish: couples catch date ideas before they swim away. Open it live."></a><a href="https://the-saksham-world.vercel.app"><img src="assets/mini-world.svg" alt="The Saksham World: my portfolio, hosted by a robot who gets sleepy. Open it live."></a></div></footer>
+</main>
+<canvas id="toy" aria-hidden="true"></canvas><canvas id="goo" aria-hidden="true" hidden></canvas>
+<button id="poke" type="button" aria-label="Make the toy throw something at the screen"></button>
+<script src="assets/mini.js"></script><script src="assets/props.js"></script><script src="mini.js"></script>
+<script>
+const still=matchMedia('(prefers-reduced-motion:reduce)').matches,nav=[...document.querySelectorAll('nav a')];
+document.querySelectorAll('.p,#end,#hero').forEach(s=>{const v=s.querySelector('video');if(v&&still)v.controls=true;
+  if(v)new IntersectionObserver(([e])=>{if(still)return;e.isIntersecting?v.play().catch(()=>{}):v.pause()},{threshold:.15}).observe(s);
+  new IntersectionObserver(([e])=>{if(e.isIntersecting)nav.forEach(a=>{const on=a.hash==='#'+s.id;a.classList.toggle('on',on);on?a.setAttribute('aria-current','true'):a.removeAttribute('aria-current')})},{rootMargin:'-49% 0px -49% 0px'}).observe(s)});
+</script></body></html>
