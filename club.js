@@ -2,9 +2,9 @@
    It sweeps and breathes with the beat but never flashes, so it is safe for people who react badly to strobes. */
 window.CLUB = (() => {
   const c = document.getElementById('club'), gl = c.getContext('webgl', { premultipliedAlpha: true, alpha: true, preserveDrawingBuffer: /manual/.test(location.search) }); if (!gl) return { draw() {}, fit() {} };
-  const FS = `precision highp float;uniform vec2 R;uniform float T,B,A,D,X;uniform vec2 C;const float PI=3.14159265;
+  const FS = `precision highp float;uniform vec2 R;uniform float T,B,A,D,X;uniform vec2 C;uniform vec3 C1,C2,C3;const float PI=3.14159265;
 float hs(vec2 p){p=fract(p*vec2(127.1,311.7));p+=dot(p,p+34.5);return fract(p.x*p.y);}
-vec3 rgb(float i){i=mod(floor(i+.5),3.);return i<.5?vec3(1.,.07,.13):i<1.5?vec3(.06,.95,.28):vec3(.14,.30,1.);}
+vec3 rgb(float i){i=mod(floor(i+.5),3.);return i<.5?C1:i<1.5?C2:C3;}
 vec3 lamp(float i){float s=smoothstep(.0,.45,fract(B*.5));return mix(rgb(i+floor(B*.5)),rgb(i+floor(B*.5)+1.),s);}
 void main(){vec2 p=gl_FragCoord.xy/R.y;float asp=R.x/R.y,r=C.y;vec2 c=vec2(asp*.5,1.-mix(-r*1.3,C.x,D)),d=p-c;float l=length(d),an=atan(d.x,-d.y),pulse=.84+.16*exp(-3.5*fract(B));vec3 L=vec3(0.);
  for(int i=0;i<13;i++){float f=float(i),a=(f-6.)*.232+.20*sin(T*.8+f*1.7)+.11*sin(T*.47+f*2.9),w=.034+.012*sin(f*5.+T*.3),x=(an-a)/w,b=exp(-x*x)+.22*exp(-x*x*.09);L+=lamp(f)*b*(1.02/(1.+1.15*l));}
@@ -24,14 +24,14 @@ void main(){vec2 p=gl_FragCoord.xy/R.y;float asp=R.x/R.y,r=C.y;vec2 c=vec2(asp*.
   const sh = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) console.error(gl.getShaderInfoLog(o)); return o };
   const P = gl.createProgram(); gl.attachShader(P, sh(gl.VERTEX_SHADER, 'attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}')); gl.attachShader(P, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(P); gl.useProgram(P);
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.bindAttribLocation(P, 0, 'p'); gl.vertexAttribPointer(gl.getAttribLocation(P, 'p'), 2, gl.FLOAT, false, 0, 0);
-  const U = {}; for (const n of ['R', 'T', 'B', 'A', 'D', 'X', 'C']) U[n] = gl.getUniformLocation(P, n);
+  const U = {}; for (const n of ['R', 'T', 'B', 'A', 'D', 'X', 'C', 'C1', 'C2', 'C3']) U[n] = gl.getUniformLocation(P, n);
   const o = {
     a: 0, d: 0, t: 0, r: .066, y: .09, fit() {
       const slim = innerWidth < 1040, nav = document.querySelector('nav').getBoundingClientRect().bottom / innerHeight; o.r = slim ? .042 : .066; o.y = slim ? nav + .008 + o.r : .018 + o.r;   // on phones the ball hangs under the menu
       const k = Math.min(1, 1150 / Math.max(innerWidth, innerHeight)); c.width = Math.round(innerWidth * k); c.height = Math.round(innerHeight * k); gl.viewport(0, 0, c.width, c.height) },
-    draw(dt, light, ball, beat, x) {                 // light and ball: where they should be, 0 to 1
-      o.a += (light - o.a) * (1 - Math.exp(-dt * (light > o.a ? 9 : 1.6))); o.d += (ball - o.d) * (1 - Math.exp(-dt * 2.6)); o.t += dt; const on = o.a > .012 || o.d > .012; c.hidden = !on; if (!on) return;
-      gl.uniform2f(U.R, c.width, c.height); gl.uniform1f(U.T, o.t); gl.uniform1f(U.B, beat); gl.uniform1f(U.A, o.a); gl.uniform1f(U.D, o.d); gl.uniform1f(U.X, x / innerHeight); gl.uniform2f(U.C, o.y, o.r); gl.drawArrays(gl.TRIANGLES, 0, 3)
+    draw(dt, light, ball, beat, x, look) {                 // light and ball: where they should be, 0 to 1
+      o.a += (light - o.a) * (1 - Math.exp(-dt * (light > o.a ? 9 : 1.6))); o.d += (ball - o.d) * (1 - Math.exp(-dt * 2.6)); o.t += dt * look.v; const on = o.a > .012 || o.d > .012; c.hidden = !on; if (!on) return;
+      gl.uniform2f(U.R, c.width, c.height); gl.uniform1f(U.T, o.t); gl.uniform1f(U.B, beat); gl.uniform1f(U.A, o.a); gl.uniform1f(U.D, o.d); gl.uniform1f(U.X, x / innerHeight); gl.uniform2f(U.C, o.y, o.r); look.c.forEach((k, i) => { const f = o.k ??= look.c.map(c => c.slice()); for (let j = 0; j < 3; j++) f[i][j] += (k[j] - f[i][j]) * (1 - Math.exp(-dt * 4)); gl.uniform3f(U['C' + (i + 1)], ...f[i].map(v => Math.pow(v / 255, 1.35))) }); gl.drawArrays(gl.TRIANGLES, 0, 3)
     }
   }; return o
 })();

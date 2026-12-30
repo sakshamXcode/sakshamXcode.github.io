@@ -97,13 +97,13 @@ main{position:relative}#hero h1,#hero p,#hero small,.name,.p h2,.when,.p li,.b,#
 </main>
 <canvas id="club" aria-hidden="true" hidden></canvas><canvas id="toy" aria-hidden="true"></canvas><canvas id="goo" aria-hidden="true" hidden></canvas>
 <button id="poke" type="button" aria-label="Make the toy throw something at the screen"></button>
-<script src="assets/mini.js"></script><script src="assets/props.js"></script><script src="sound.js"></script><script src="club.js"></script><script src="mini.js"></script>
+<script src="assets/mini.js"></script><script src="assets/props.js"></script><script src="sound.js"></script><script src="club.js"></script><script src="guests/list.js"></script><script src="guests.js"></script><script src="mini.js"></script>
 <script>
 // the question at the door. Without scripts the page simply opens; ?manual is for filming and testing
 (()=>{const ask=document.getElementById('ask'),rest=[...document.querySelectorAll('nav,main,#poke')],q=new URLSearchParams(location.search);if(q.has('manual')&&!q.has('ask'))return;
 const c=document.getElementById('beg'),x=c.getContext('2d'),[w,h]=window.PLEAD,i=new Image();c.width=w;c.height=h;i.src='assets/plead.webp';ask.hidden=false;document.body.style.overflow='hidden';rest.forEach(e=>e.inert=true);
 const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;let on=true,t0=0;const draw=t=>{if(!on)return;const f=calm?0:Math.floor(t/48)%20;if(i.complete&&i.naturalWidth){x.clearRect(0,0,w,h);x.drawImage(i,f%5*w,Math.floor(f/5)*h,w,h,0,0,w,h)}requestAnimationFrame(draw)};requestAnimationFrame(draw);
-const leave=music=>{if(!on||ask.classList.contains('bye'))return;if(music)SOUND.start();ask.classList.add('bye');rest.forEach(e=>e.inert=false);document.body.style.overflow='';TOY.hello(music);setTimeout(()=>{on=false;ask.hidden=true},calm?0:750)};
+const leave=music=>{if(!on||ask.classList.contains('bye'))return;ask.classList.add('bye');rest.forEach(e=>e.inert=false);document.body.style.overflow='';TOY.hello(music);if(music)SOUND.start();setTimeout(()=>{on=false;ask.hidden=true},calm?0:750)};
 document.getElementById('yes').onclick=()=>leave(true);document.getElementById('no').onclick=()=>leave(false);addEventListener('keydown',e=>{if(e.key==='Escape')leave(false)});document.getElementById('yes').focus({preventScroll:true});
 document.readyState==='complete'?SOUND.preload():addEventListener('load',()=>SOUND.preload());window.ASKING=()=>on&&!ask.classList.contains('bye')})();
 const still=matchMedia('(prefers-reduced-motion:reduce)').matches,nav=[...document.querySelectorAll('nav a')];
