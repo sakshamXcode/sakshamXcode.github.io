@@ -2,16 +2,21 @@
    When he gets bored he picks something up and throws it at whoever is looking.
    jelly  : simulated blobs, sticks to the screen, wobbles, slides off slowly. The mouse can wipe it.
    hammer : cracks the glass, the screen goes red and buzzes, then the glass falls out.
+   croc   : bites him from below and drags him under the window. He climbs back up on his own.
+   dragon : flies over his head.
+   With music on he follows the track, and in the club part the mirror ball comes down (club.js).
    Nothing here blocks the page: scrolling and links keep working underneath. */
 (() => {
 const D = window.MINI, PR = window.PROPS, Q = new URLSearchParams(location.search), manual = Q.has('manual');
 const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
+const calmPage = () => { if (page.style.transform || page.style.left) page.style.transform = page.style.left = page.style.top = '' };
 const page = document.querySelector('main'), cv = document.getElementById('toy'), cx = cv.getContext('2d'), poke = document.getElementById('poke'), sw = document.getElementById('sw');
-const img = s => { const i = new Image(); i.src = 'assets/' + s + '.webp'; return i };
-const sheets = [...Array(D.n).keys()].map(i => img('mini' + i)), props = {}; for (const k in PR) props[k] = img(k);
+const img = (s, late) => { const i = new Image(), go = () => i.src = 'assets/' + s + '.webp'; late && document.readyState !== 'complete' ? addEventListener('load', go) : go(); return i };
+const sheets = [...Array(D.n).keys()].map(i => img('mini' + i, i > 4)),   // everyday moves first, club moves and trouble after the page has loaded
+  props = {}; for (const k in PR) props[k] = img(k, /croc|^d/.test(k));
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), lerp = (a, b, t) => a + (b - a) * t, ease = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t) }, out = (t, p = 3) => 1 - Math.pow(1 - clamp(t, 0, 1), p), rnd = (a, b) => a + Math.random() * (b - a);
 let W, H, dpr, S;                                   // S = size of the toy on this screen
-const fit = () => { dpr = Math.min(devicePixelRatio || 1, 1.75); W = innerWidth; H = innerHeight; cv.width = W * dpr; cv.height = H * dpr; S = (+Q.get('size') || clamp(Math.min(H * .285, W * .37), 125, 270)) / 318; jelly && jelly.fit() };
+const fit = () => { dpr = Math.min(devicePixelRatio || 1, 1.75); W = innerWidth; H = innerHeight; cv.width = W * dpr; cv.height = H * dpr; S = (+Q.get('size') || clamp(Math.min(H * .285, W * .37), 125, 270)) / 318; jelly && jelly.fit(); CLUB.fit() };
 
 /* ------------------------------------------------------------------ jelly: metaballs on the GPU */
 const NB = 60, FS = `precision highp float;uniform vec2 R;uniform float T,F;uniform vec3 B[${NB}];uniform vec3 C1,C2;
@@ -41,7 +46,7 @@ const jelly = (() => {
   const COL = { red: [[1, .16, .34], [.80, .0, .13]], orange: [[1, .55, .08], [.96, .28, .0]], lime: [[.62, .96, .16], [.25, .72, .04]] };
   let bl = [], t = 0, on = false, slid = 0, last = null;
   const o = {
-    get on() { return on }, fit() { const k = Math.min(1, 900 / Math.max(W, H)); c.width = Math.round(W * k); c.height = Math.round(H * k); gl.viewport(0, 0, c.width, c.height) },
+    get on() { return on }, get cover() { return on ? clamp(1.05 - slid, 0, 1) * Math.min(1, t * 9) : 0 }, fit() { const k = Math.min(1, 900 / Math.max(W, H)); c.width = Math.round(W * k); c.height = Math.round(H * k); gl.viewport(0, 0, c.width, c.height) },
     splat(px, py, flavour) {                         // px,py in window pixels
       const A = W / H, x0 = px / H, y0 = 1 - py / H, n = NB - 14, cols = Math.max(3, Math.round(Math.sqrt(n * A))), rows = Math.max(3, Math.floor(n / cols)); bl = []; t = 0; slid = 0; on = true; c.hidden = false;
       const cw = (A + .10) / cols, ch = 1.10 / rows, R0 = .66 * Math.sqrt(cw * ch), lane = [...Array(cols)].map(() => rnd(.55, 1.25));
@@ -79,7 +84,7 @@ let bonks = 0;
 function drawHit(dt) {
   const h = hit; h.t += dt; const t = h.t, grow = out(t / .10, 2), FALL = 2.75, max = Math.hypot(W, H);
   // the page itself rattles
-  const b = t < 1.75 ? (t < .12 ? 1.6 : 1) * Math.exp(-1.15 * t) : 0; if (b > .02) page.style.transform = `translate(${rnd(-9, 9) * b}px,${rnd(-8, 8) * b}px) rotate(${rnd(-.35, .35) * b}deg)`; else if (page.style.transform) page.style.transform = '';
+  const b = t < 1.75 ? (t < .12 ? 1.6 : 1) * Math.exp(-1.15 * t) : 0; if (b > .02) { if (CLUB.a > .02) { page.style.left = rnd(-9, 9) * b + 'px'; page.style.top = rnd(-8, 8) * b + 'px' } else page.style.transform = `translate(${rnd(-9, 9) * b}px,${rnd(-8, 8) * b}px) rotate(${rnd(-.35, .35) * b}deg)` } else calmPage();
   // red. It comes up once, breathes slowly and fades: the buzz is movement and grain, never a strobe
   const red = ease(t / .07) * (1 - ease((t - 1.65) / .7)); if (red > 0) {
     nT += dt; if (nT > (manual ? .19 : .045)) { nT = 0; grain() }
@@ -100,65 +105,130 @@ function drawHit(dt) {
     const P = c.poly; cx.beginPath(); if (f > 0) { P.forEach((p, i) => i ? cx.lineTo(p[0], p[1]) : cx.moveTo(p[0], p[1])); cx.closePath() } else { cx.moveTo(P[0][0], P[0][1]); cx.lineTo(P[1][0], P[1][1]); if (c.ring) cx.lineTo(P[2][0], P[2][1]) }
     cx.strokeStyle = 'rgba(20,16,12,.55)'; cx.lineWidth = c.j < 3 ? 5 : 4; cx.stroke(); cx.strokeStyle = 'rgba(255,255,255,.95)'; cx.lineWidth = c.j < 3 ? 2.8 : 2.1; cx.translate(-1.2, -1.2); cx.stroke(); cx.restore()
   }
-  if (!alive && t > FALL) { hit = null; page.style.transform = '' }
+  if (!alive && t > FALL) { hit = null; calmPage() }
 }
 
 /* ------------------------------------------------------------------ the toy himself */
-const FPS = D.fps, len = c => D.clips[c].length / FPS, G = D.ground; let me = { x: 0, clip: 'twist', t: 0, flip: 1, hold: null }, plan = [], dir = 1, since = 0, nextThrow = 6.5, thrown = 0, fly = null, falling = null, bubble = null, auto = !calm && localStorage.getItem('throws') !== 'off';
-const BAG = ['jelly-red', 'hammer', 'jelly-lime', 'hammer', 'jelly-orange', 'hammer'], hop = () => 104 * S;
-const queue = (clip, o = {}) => plan.push({ clip, ...o });
+const FPS = D.fps, len = c => D.clips[c].length / FPS, G = D.ground; let me = { x: 0, dy: 0, clip: 'twist', t: 0, flip: 1, hold: null }, plan = [], dir = 1, since = 0, nextThrow = 6.5, thrown = 0, fly = null, falling = null, bubble = null, dragon = null, croc = null, auto = !calm && localStorage.getItem('throws') !== 'off';
+const BAG = ['jelly-red', 'hammer', 'croc', 'jelly-lime', 'dragon', 'hammer', 'jelly-orange', 'croc', 'dragon'], hop = () => 104 * S;
+const queue = (clip, o = {}) => plan.push({ clip, ...o }), say = (txt, t = 1.6) => bubble = { t: 0, txt, end: t }, gooey = () => jelly && jelly.on, busy = () => fly || hit || gooey() || dragon || croc;
+const ready = c => D.clips[c].every(f => sheets[f[0]].complete && sheets[f[0]].naturalWidth);
+function prank(n, slow) {
+  since = 0; nextThrow = thrown ? rnd(30, 42) : rnd(13, 16); thrown++;   // two quick ones to say hello, then he lets people read
+  if (n === 'croc') { if (!ready('climb')) return; queue('panic', { croc: 1, dur: 2.9 }); queue('climb', { up: 1 }); return }
+  if (n === 'dragon') { if (ready('duck')) callDragon(); return }
+  if (slow) queue('bored'); queue('pick', { grab: n }); queue('throw'); for (let i = 0; i < 4; i++) queue(n === 'hammer' ? 'oops' : 'laugh')
+}
 function think() {                                                   // what next?
-  const m = 95 * S, busy = fly || hit || (jelly && jelly.on);
-  if (want || (auto && since > nextThrow && !busy)) { const quick = want; want = false; if (!quick) queue('bored'); queue('pick', { grab: BAG[thrown % BAG.length] }); queue('throw'); since = 0; nextThrow = thrown ? rnd(30, 42) : rnd(13, 16);   // two quick ones to say hello, then he lets people read
-    const ham = BAG[thrown % BAG.length] === 'hammer'; thrown++; for (let i = 0; i < 4; i++) queue(ham ? 'oops' : 'laugh'); return }
+  const m = 95 * S;
+  if (want) { want = false; prank(BAG[thrown % BAG.length]); if (plan.length) return }
+  if (SOUND.on) return party(m);
+  if (auto && since > nextThrow && !busy()) { prank(BAG[thrown % BAG.length], true); if (plan.length) return }
+  stroll(m)
+}
+function stroll(m) {                                                 // across the window and moonwalk back
   if (dir > 0) { if (me.x + 4 * hop() > W - m) { dir = -1; queue('spin'); return } const c = Math.floor(steps++ / 2) % 2 ? 'swing' : 'twist'; queue(c, { hops: 1 }) }
   else { if (me.x < m + 60 * S) { dir = 1; queue('spin'); return } queue('moon', { slide: -330 * S }) }
 }
+/* With music on he follows the track: 4 bars of strolling, 4 of building up on the way to the middle, 16 of club, 8 with room for trouble */
+const MOVES = ['pump', 'disco', 'lunge', 'wave', 'roof', 'twist', 'swing']; let lap = -1, starred = false, trouble = 0, phrase = [], lastMove = '';
+function party(m) {
+  const bar = SOUND.bar, club = ready('roof') && ready('star');
+  if (SOUND.lap !== lap) { lap = SOUND.lap; starred = false; trouble = 0 }
+  if (bar < 3.9) { if (auto && lap && lap % 3 === 2 && !trouble && bar > 1 && !busy()) { trouble = 1; prank('jelly-lime'); return } return stroll(m) }
+  if (bar < 7.9) { const left = Math.max(1, Math.round((7 - bar) * 4)); if (bar > 6.9) return queue(club ? 'roof' : 'spin'); return queue(steps++ % 2 ? 'twist' : 'swing', { hops: 1, step: clamp((W / 2 - me.x) / left, -hop() * 1.5, hop() * 1.5) }) }
+  if (bar < 23.9) {
+    if (!starred) { starred = true; phrase = []; if (club) return queue('star') }
+    if (auto && lap % 2 === 0 && trouble < 1 && bar > 14 && bar < 17 && !busy()) { trouble = 1; prank('dragon') }
+    if (!phrase.length) { let k; do k = MOVES[Math.floor(Math.random() * (club ? MOVES.length : 0)) + (club ? 0 : 5)]; while (k === lastMove); lastMove = k; const s = me.x > W / 2 ? -1 : 1; phrase = [[k, 1, s], [k, -1, s], [k, 1, -s], [Math.random() < .5 ? 'spin' : k, -1, 0]] }
+    const [c, flip, s] = phrase.shift(); return queue(c, c === 'twist' || c === 'swing' ? { hops: 1, step: s * hop() } : { flip, slide: s * Math.min(70 * S, W * .06) })
+  }
+  if (auto && !busy() && ((trouble < 2 && bar > 24.4 && bar < 27) || (lap === 0 && trouble === 2 && bar > 28.4 && bar < 29.5))) { trouble = trouble < 2 ? 2 : 3; prank(trouble === 3 ? 'jelly-red' : ['croc', 'hammer', 'jelly-orange', 'croc', 'hammer'][lap % 5]); if (plan.length) return }
+  stroll(m)
+}
 let steps = 0, want = false, cur = null;
 function advance(dt) {
-  since += dt; if (!cur) { if (!plan.length) think(); cur = plan.shift(); me.clip = cur.clip; me.t = 0; cur.x0 = me.x; if (cur.clip === 'bored') bubble = { t: 0 } }
-  me.t += dt; const T = me.t, L = len(cur.clip);
-  if (cur.hops) { const h = .4, i = Math.min(1, Math.floor(T / h)), u = clamp(T / h - i, 0, 1); me.x = cur.x0 + hop() * (i + ease((u - .35) / .65)) }
-  if (cur.slide) me.x = cur.x0 + cur.slide * Math.min(T, L);
+  if (window.ASKING && ASKING()) return; since += dt; if (!cur) {
+    if (!plan.length) think(); if (!plan.length) stroll(95 * S); cur = plan.shift(); me.clip = cur.clip; me.t = 0; me.flip = cur.flip || 1; me.dy = 0; cur.x0 = me.x; if (cur.clip === 'bored') bubble = { t: 0 }; if (cur.croc) croc = { t: 0, x: me.x }; if (cur.up) SOUND.play('hup'); cur.rate = 1;
+    if (SOUND.on) { const n = SOUND.time, l = cur.dur || len(cur.clip), B = SOUND.BEAT * 2; let e = Math.round((n + l) / B) * B; if (e - n < l * .62) e += B; cur.rate = l / (e - n) }   // with music on, every move ends exactly on a beat, so his feet land in time
+  }
+  me.t += dt * cur.rate; const T = me.t, L = cur.dur || len(cur.clip);
+  if (cur.hops) { const h = .4, i = Math.min(1, Math.floor(T / h)), u = clamp(T / h - i, 0, 1); me.x = cur.x0 + (cur.step ?? hop()) * (i + ease((u - .35) / .65)) }
+  if (cur.slide) me.x = cur.x0 + (cur.clip === 'moon' ? cur.slide * Math.min(T, L) : cur.slide * ease(T / L));
   if (cur.grab && T > .36) me.hold = cur.grab;
+  if (cur.croc) me.dy = T < .95 ? 0 : 420 * S * Math.pow(clamp((T - .95) / .62, 0, 1), 1.7);
   if (cur.clip === 'throw' && T > .50 && me.hold) { const [hx, hy] = hand(); launch(me.hold, hx, hy); me.hold = null }
-  if (T >= L - 1e-6) { if (cur.hops) me.x = cur.x0 + 2 * hop(); if (cur.slide) me.x = cur.x0 + cur.slide * L; cur = null }
+  if (T >= L - 1e-6) { if (cur.hops) me.x = cur.x0 + 2 * (cur.step ?? hop()); if (cur.slide) me.x = cur.x0 + cur.slide * (cur.clip === 'moon' ? L : 1); if (cur.up) say('phew.', 1.5); cur = null }
 }
-const at = (x, y) => [me.x + (x - G[0]) * S, H - 3 + (y - G[1]) * S];
-const frameNo = () => Math.min(D.clips[me.clip].length - 1, Math.floor(me.t * FPS));
+/* the crocodile: up from under the window, one bite, and down again with him */
+const CU = 122, sparks = [];
+function drawCroc(dt) {
+  const c = croc; c.t += dt * (cur && cur.croc ? cur.rate : 1); const T = c.t; if (T > 2.9) { croc = null; return }
+  const rise = out(T / .42, 2.4), y = H + 300 * S * (1 - rise) + 26 * S + me.dy, open = T < .42 ? 6 : T < .56 ? Math.round(lerp(6, 1, (T - .42) / .14)) : 1 + (T < .95 && Math.sin(T * 40) > .3 ? 1 : 0), shake = T > .5 && T < .95 ? Math.sin(T * 55) * 7 * S : 0;
+  if (!c.bit && T > .52) { c.bit = 1; SOUND.play('chomp'); for (let i = 0; i < 10; i++) sparks.push({ k: 'bit', x: c.x + rnd(-70, 70) * S, y: H - rnd(60, 150) * S, vx: rnd(-260, 260) * S, vy: rnd(-520, -160) * S, g: 1300 * S, r: rnd(3, 7) * S, t: 0, d: .8 }) }
+  if (!c.glub && T > 1.15) { c.glub = 1; SOUND.play('glub') } if (T > 1.3 && T < 2.5 && Math.random() < dt * 26) sparks.push({ k: 'bub', x: c.x + rnd(-70, 70) * S, y: H + 10, vx: rnd(-14, 14), vy: rnd(-190, -90) * S, g: 0, r: rnd(5, 17) * S, t: 0, d: rnd(.7, 1.3) });
+  prop('croc-' + open, c.x + shake, y, CU * 3.94 * S, shake * .004)
+}
+/* the dragon: a head and a chain of rings that follow the same wavy path, lowest right above him */
+const DU = 118, RINGS = 32, GAP = .60, ringK = i => lerp(1.04, .44, Math.pow(i / RINGS, 1.5)) * (i ? 1 : .96), OFF = [.35]; for (let i = 1; i <= RINGS; i++) OFF[i] = OFF[i - 1] + GAP * (ringK(i - 1) + ringK(i)) / 2;   // smaller rings sit closer together
+function callDragon() { const right = me.x > W * .5; dragon = { t: 0, right, v: Math.max(W * .42, 560 * S), a: Math.min(H * rnd(.10, .14), W * .15), w: 0, h: 0, x: -1.6 * DU * S, max: (OFF[RINGS] + 3) * DU * S }; dragon.w = Math.max(rnd(.85, 1.1) * W * .62, dragon.a * 9); SOUND.play('roar') }
+function drawDragon(dt) {
+  const d = dragon, U = DU * S; d.t += dt; d.x += d.v * dt; const mx = d.right ? W - me.x : me.x; if (!d.ducked && d.x > mx - d.v * 1.05) { d.ducked = 1; d.m = mx; if (!croc && !(cur && /panic|climb|throw/.test(cur.clip))) { plan = [{ clip: 'duck', dur: 3.25 }]; cur = null; me.hold = null } }
+  if (d.m === undefined) d.g = mx; const low = H - 330 * S - 58 * S, Y = x => low - d.a + d.a * Math.cos((x - (d.m ?? d.g)) / d.w * 6.283) + Math.sin(x / 90 + d.t * 3) * 3 * S;
+  if (d.x - d.max > W) { dragon = null; return }
+  cx.save(); if (d.right) { cx.translate(W, 0); cx.scale(-1, 1) }
+  const chain = []; for (let i = 0, x = d.x; i <= RINGS; i++) { const st = (OFF[i] - (i ? OFF[i - 1] : 0)) * U, a = Math.atan2(Y(x) - Y(x - st), st); x -= st * Math.cos(a); chain.push([x, Y(x), Math.atan2(Y(x + 9) - Y(x - 9), 18)]) } const at2 = i => chain[i];   // measured along the curve, so the rings never drift apart
+  for (let i = RINGS; i >= 0; i--) { const [x, y, r] = at2(i); if (x < -2 * U || x > W + 2 * U) continue; const z = 3.36 * U * ringK(i); if (i === RINGS) prop('dtail', x, y, z, r, 1, 1, .72, .5); else prop(i === 4 || i === 17 ? 'dleg' : 'dseg', x, y, z, r, 1, 1, .5, .515) }
+  const hx = d.x, hy = Y(hx), hr = Math.atan2(Y(hx + 14) - Y(hx - 14), 28), near = Math.abs(hx - mx) < 300 * S, m = near ? 2 : Math.sin(d.t * 5) > .2 ? 1 : 0; prop('dhead-' + m, hx, hy, 3.36 * U * 1.06, hr, 1, 1, .40, .53); cx.restore();
+  if (Math.random() < dt * 34) { const j = rnd(0, RINGS) | 0, [x, y] = at2(j); sparks.push({ k: 'star', x: d.right ? W - x : x, y: y + rnd(-40, 60) * S, vx: rnd(-30, 30), vy: rnd(10, 70), g: 40, r: rnd(4, 11) * S + 2, t: 0, d: rnd(.6, 1.2) }) }
+}
+function drawSparks(dt) {
+  for (let i = sparks.length; i--;) {
+    const p = sparks[i]; p.t += dt; if (p.t > p.d) { sparks.splice(i, 1); continue } p.vy += p.g * dt; p.x += p.vx * dt; p.y += p.vy * dt; const u = p.t / p.d; cx.globalAlpha = Math.min(1, 2.4 * (1 - u));
+    if (p.k === 'bub') { cx.beginPath(); cx.arc(p.x + Math.sin(p.t * 9 + p.r) * 4, p.y, p.r, 0, 7); cx.fillStyle = 'rgba(150,215,240,.55)'; cx.fill(); cx.lineWidth = 2; cx.strokeStyle = '#17150f'; cx.stroke(); cx.beginPath(); cx.arc(p.x - p.r * .35 + Math.sin(p.t * 9 + p.r) * 4, p.y - p.r * .35, p.r * .22, 0, 7); cx.fillStyle = '#fff'; cx.fill() }
+    else if (p.k === 'bit') { cx.save(); cx.translate(p.x, p.y); cx.rotate(p.t * 9 + p.r); cx.fillStyle = '#2f55a8'; cx.fillRect(-p.r, -p.r * .6, p.r * 2, p.r * 1.2); cx.restore() }
+    else { const r = p.r * Math.sin(Math.PI * Math.min(1, u * 1.1 + .1)); cx.beginPath(); for (let k = 0; k < 8; k++) { const q = k % 2 ? r * .28 : r, a = k * .7854; cx.lineTo(p.x + Math.cos(a) * q, p.y + Math.sin(a) * q) } cx.closePath(); cx.fillStyle = '#ffd34d'; cx.fill() }
+  } cx.globalAlpha = 1
+}
+const at = (x, y) => [me.x + (x - G[0]) * S, H - 3 + me.dy + (y - G[1]) * S];
+const frameNo = () => { const n = D.clips[me.clip].length; let t = me.t; if (me.clip === 'panic') return Math.floor(t * FPS) % n; if (me.clip === 'duck' && t > 1.1) t = t < 2.4 ? 1.1 + (t - 1.1) % .65 : t - .65; return Math.min(n - 1, Math.floor(t * FPS)) };
 const hand = () => { const h = D.hands[me.clip][frameNo()]; return at(h[0], h[1]) };
 function prop(n, x, y, size, rot, sx = 1, sy = 1, gx = .5, gy = .5, a = 1) { const i = props[n], b = PR[n]; if (!i.complete || !i.naturalWidth) return; cx.save(); cx.globalAlpha = a; cx.translate(x, y); cx.rotate(rot); cx.scale(sx, sy); cx.drawImage(i, (b[0] - gx) * size, (b[1] - gy) * size, b[2] * size, b[3] * size); cx.restore() }
 function drawHeld(T) {
   const [hx, hy] = hand(); if (me.hold === 'hammer') { const r = me.clip === 'pick' ? lerp(1.5, .15, ease((T - .4) / .35)) : T < .4 ? lerp(.15, -.75, out(T / .34)) : lerp(-.75, .5, (T - .4) / .12); prop('hammer-side', hx, hy, 330 * S, r, 1, 1, .5, .655) } else { const w = Math.sin(performance.now() / 45) * .05; prop(me.hold, hx, hy - 16 * S, 190 * S, 0, 1 + w, 1 - w, .5, .66) }
 }
 function drawToy(dt) {
-  const f = D.clips[me.clip][frameNo()], [x, y] = at(f[5], f[6]), s = sheets[f[0]]; const T = me.t;
-  const lift = clamp((G[1] - f[6] - f[4]) / 60, 0, 1); cx.save(); cx.translate(me.x, H - 5); cx.scale(1, .13); const sg = cx.createRadialGradient(0, 0, 0, 0, 0, 105 * S); sg.addColorStop(0, `rgba(40,24,0,${.5 - .28 * lift})`); sg.addColorStop(1, 'rgba(40,24,0,0)'); cx.fillStyle = sg; cx.beginPath(); cx.arc(0, 0, 105 * S, 0, 7); cx.fill(); cx.restore();
+  if (!ready(me.clip)) me.clip = 'twist'; const f = D.clips[me.clip][frameNo()], [x, y] = at(f[5], f[6]), s = sheets[f[0]], T = me.t;
+  const lift = clamp((G[1] - f[6] - f[4]) / 60, 0, 1); cx.save(); cx.globalAlpha = me.dy || me.clip === 'climb' && T < 2.3 ? 0 : 1; cx.translate(me.x, H - 5); cx.scale(1, .13); const sg = cx.createRadialGradient(0, 0, 0, 0, 0, 105 * S); sg.addColorStop(0, `rgba(40,24,0,${.5 - .28 * lift})`); sg.addColorStop(1, 'rgba(40,24,0,0)'); cx.fillStyle = sg; cx.beginPath(); cx.arc(0, 0, 105 * S, 0, 7); cx.fill(); cx.restore();
   const cocked = me.hold && me.clip === 'throw' && T > .10 && T < .42; if (cocked) drawHeld(T);
-  if (s.complete) cx.drawImage(s, f[1], f[2], f[3], f[4], x, y, f[3] * S, f[4] * S);
+  if (s.complete) { cx.save(); if (me.flip < 0) { cx.translate(2 * me.x, 0); cx.scale(-1, 1) } cx.drawImage(s, f[1], f[2], f[3], f[4], x, y, f[3] * S, f[4] * S); cx.restore() }
+  const lit = CLUB.a || 0; if (lit > .02) { cx.save(); cx.globalCompositeOperation = 'source-atop'; const h = SOUND.on ? SOUND.time / SOUND.BEAT / 2 : 0, q = h - Math.floor(h), c3 = [[255, 30, 50], [30, 240, 90], [50, 90, 255]], mixc = i => c3[(Math.floor(h) + i) % 3].map((v, k) => Math.round(lerp(v, c3[(Math.floor(h) + i + 1) % 3][k], ease(q * 2.2)))), g = cx.createLinearGradient(me.x - 95 * S, 0, me.x + 95 * S, 0); g.addColorStop(0, `rgba(${mixc(0)},${.42 * lit})`); g.addColorStop(.42, `rgba(10,8,30,${.12 * lit})`); g.addColorStop(1, `rgba(${mixc(1)},${.42 * lit})`); cx.fillStyle = g; cx.fillRect(me.x - 300 * S, H - 460 * S, 600 * S, 460 * S); cx.restore() }
   if (me.hold && !cocked) drawHeld(T);
-  if (bubble) { const b = bubble; b.t += dt; const t = b.t, txt = t < .5 ? '' : t < 1.4 ? 'so bored…' : t < 3.05 ? '. . .'.slice(0, 1 + 2 * (Math.floor(t * 3) % 3)) : '!'; if (t > 4) bubble = null; else if (txt) { const fs = clamp(30 * S, 17, 24), side = me.x > W * .62 ? -1 : 1, py = H - 326 * S; cx.font = `700 ${txt === '!' ? fs * 1.6 : fs}px Sg`; const w = Math.max(fs * 2.4, cx.measureText(txt).width + fs * 1.5), h = fs * 2.1, px = side > 0 ? me.x + 84 * S : me.x - 84 * S - w, q = side > 0 ? px : px + w; cx.fillStyle = '#17150f'; cx.beginPath(); cx.roundRect(px - 3, py - h / 2 - 3, w + 6, h + 6, h / 2); cx.fill(); cx.beginPath(); cx.arc(q - 2 * side, py + h * .62, 8 * S + 3, 0, 7); cx.arc(q - 14 * S * side, py + h * .95, 5 * S + 3, 0, 7); cx.fill(); cx.fillStyle = txt === '!' ? '#ffd34d' : '#fff'; cx.beginPath(); cx.roundRect(px, py - h / 2, w, h, h / 2); cx.fill(); cx.beginPath(); cx.arc(q - 2 * side, py + h * .62, 8 * S, 0, 7); cx.fill(); cx.beginPath(); cx.arc(q - 14 * S * side, py + h * .95, 5 * S, 0, 7); cx.fill(); cx.fillStyle = '#17150f'; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.fillText(txt, px + w / 2, py + 1) } }
+  if (bubble) { const b = bubble; b.t += dt; const t = b.t, txt = b.txt ? (t < .1 ? '' : b.txt) : t < .5 ? '' : t < 1.4 ? 'so bored…' : t < 3.05 ? '. . .'.slice(0, 1 + 2 * (Math.floor(t * 3) % 3)) : '!'; if (t > (b.end || 4)) bubble = null; else if (txt) { const fs = clamp(30 * S, 17, 24), side = me.x > W * .62 ? -1 : 1, py = H - 326 * S; cx.font = `700 ${txt === '!' ? fs * 1.6 : fs}px Sg`; const w = Math.max(fs * 2.4, cx.measureText(txt).width + fs * 1.5), h = fs * 2.1, px = side > 0 ? me.x + 84 * S : me.x - 84 * S - w, q = side > 0 ? px : px + w; cx.fillStyle = '#17150f'; cx.beginPath(); cx.roundRect(px - 3, py - h / 2 - 3, w + 6, h + 6, h / 2); cx.fill(); cx.beginPath(); cx.arc(q - 2 * side, py + h * .62, 8 * S + 3, 0, 7); cx.arc(q - 14 * S * side, py + h * .95, 5 * S + 3, 0, 7); cx.fill(); cx.fillStyle = txt === '!' ? '#ffd34d' : '#fff'; cx.beginPath(); cx.roundRect(px, py - h / 2, w, h, h / 2); cx.fill(); cx.beginPath(); cx.arc(q - 2 * side, py + h * .62, 8 * S, 0, 7); cx.fill(); cx.beginPath(); cx.arc(q - 14 * S * side, py + h * .95, 5 * S, 0, 7); cx.fill(); cx.fillStyle = '#17150f'; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.fillText(txt, px + w / 2, py + 1) } }
 }
-function launch(n, x, y) { fly = { n, t: 0, x, y, tx: W * rnd(.44, .56), ty: H * rnd(.38, .46), d: n === 'hammer' ? .66 : .56, s0: (n === 'hammer' ? 330 : 190) * S, s1: n === 'hammer' ? Math.max(W * .75, H) * 2.1 : Math.max(W * .62, H * .9) * 1.45 } }
+function launch(n, x, y) { SOUND.play('throw'); fly = { n, t: 0, x, y, tx: W * rnd(.44, .56), ty: H * rnd(.38, .46), d: n === 'hammer' ? .66 : .56, s0: (n === 'hammer' ? 330 : 190) * S, s1: n === 'hammer' ? Math.max(W * .75, H) * 2.1 : Math.max(W * .62, H * .9) * 1.45 } }
 function drawFly(dt) {
   const f = fly; f.t += dt; const one = (u, a) => { u = clamp(u, 0, 1); const sz = f.s0 * Math.pow(f.s1 / f.s0, Math.pow(u, 1.55)), w = (sz - f.s0) / (f.s1 - f.s0), k = .45 * u + .55 * w, x = lerp(f.x, f.tx, k), y = lerp(f.y, f.ty, k) - Math.sin(Math.PI * Math.min(1, u * 1.15)) * H * .20 * (1 - w); if (f.n === 'hammer') { const i = Math.floor(lerp(-23, 1.99, u)); prop('hammer-' + String(((i % 12) + 12) % 12).padStart(2, '0'), x, y, sz, 0, 1, 1, .5, u > .9 ? .36 : .5, a) } else { const q = Math.sin(f.t * 38) * .10; prop(f.n, x, y, sz, u * 5.4, 1 + q, 1 - q, .5, .52, a) } };
   const u = f.t / f.d; if (u > .25) one(u - .055, .28); one(u, 1);
-  if (u >= 1) { fly = null; if (f.n === 'hammer') { smash(f.tx, f.ty); falling = { t: 0, x: f.tx, y: f.ty, s: Math.min(W, H) * 1.5 } } else jelly ? jelly.splat(f.tx, f.ty, f.n.slice(6)) : 0 }
+  if (u >= 1) { fly = null; SOUND.play(f.n === 'hammer' ? 'smash' : 'splat'); if (f.n === 'hammer') { smash(f.tx, f.ty); falling = { t: 0, x: f.tx, y: f.ty, s: Math.min(W, H) * 1.5 } } else jelly ? jelly.splat(f.tx, f.ty, f.n.slice(6)) : 0 }
 }
 function drawFalling(dt) { const f = falling; f.t += dt; const t = f.t, y = f.y - 260 * t + 1500 * t * t, s = f.s * (1 - .35 * Math.min(1, t)); if (y - s * .4 > H) { falling = null; return } prop('hammer-side', f.x + 210 * t, y, s, t * 2.4) }
 
 /* ------------------------------------------------------------------ run */
 fit(); addEventListener('resize', fit); me.x = Math.min(W * .16, 260); let lastT = 0;
+let night = false; function lights(dt) {                                               // when the drop comes, the mirror ball is already down
+  const on = SOUND.on && !calm, bar = on ? SOUND.bar : 0; CLUB.draw(dt, on ? (bar >= 8 && bar < 23.8 ? 1 : bar > 6 && bar < 7.75 ? .30 * (bar - 6) / 1.75 : 0) : 0, on && bar > 6 && bar < 24 ? 1 : 0, on ? Math.max(0, SOUND.time / SOUND.BEAT) : 0, me.x); const n = CLUB.a > .45; if (n !== night) document.documentElement.classList.toggle('night', night = n)   // the text turns white while it is dark
+}
 function tick(dt) {
-  dt = Math.min(dt, .05); if (!calm || want || cur && (cur.clip === 'pick' || cur.clip === 'throw') || fly) advance(dt); else { me.clip = 'bored'; me.t = 0 }
-  me.x = clamp(me.x, 40 * S, W - 40 * S); cx.setTransform(dpr, 0, 0, dpr, 0, 0); cx.clearRect(0, 0, W, H); drawToy(dt); if (fly) drawFly(dt); if (hit) drawHit(dt); if (falling) drawFalling(dt); if (jelly) jelly.step(dt);
-  poke.style.transform = `translate(${me.x - 62 * S}px,${H - 300 * S}px)`; poke.style.width = 124 * S + 'px'; poke.style.height = 296 * S + 'px'
+  dt = Math.min(dt, .05); if (!calm || want || cur && /pick|throw|panic|climb|duck/.test(cur.clip) || fly || dragon || SOUND.on) advance(dt); else { me.clip = 'bored'; me.t = 0 }
+  me.x = clamp(me.x, 40 * S, W - 40 * S); cx.setTransform(dpr, 0, 0, dpr, 0, 0); cx.clearRect(0, 0, W, H); lights(dt); drawToy(dt); if (dragon) drawDragon(dt); if (croc) drawCroc(dt); if (sparks.length) drawSparks(dt); if (fly) drawFly(dt); if (hit) drawHit(dt); if (falling) drawFalling(dt); if (jelly) { jelly.step(dt); SOUND.muffle(jelly.cover) }
+  poke.style.transform = `translate(${me.x - 62 * S}px,${H - 300 * S + me.dy}px)`; poke.style.width = 124 * S + 'px'; poke.style.height = 296 * S + 'px'
 }
 if (!manual) requestAnimationFrame(function f(t) { tick((t - lastT) / 1000); lastT = t; requestAnimationFrame(f) });
-const label = () => { sw.setAttribute('aria-pressed', auto); sw.textContent = auto ? 'He throws: on' : 'He throws: off' }; label();
+const label = () => { sw.setAttribute('aria-pressed', auto); sw.textContent = auto ? 'Pranks: on' : 'Pranks: off' }; label();
 sw.onclick = () => { auto = !auto; localStorage.setItem('throws', auto ? 'on' : 'off'); since = auto ? nextThrow - 1.5 : 0; label() };
-const provoke = () => { if (!fly && !hit && !(cur && /pick|throw/.test(cur.clip)) && !plan.some(p => p.grab)) { want = true; plan = []; bubble = null; if (cur && /laugh|oops|bored/.test(cur.clip)) cur = null } };
+const provoke = () => { if (!fly && !hit && !dragon && !croc && !(cur && /pick|throw|panic|climb|duck/.test(cur.clip)) && !plan.some(p => p.grab || p.croc)) { want = true; plan = []; bubble = null; if (cur && /laugh|oops|bored/.test(cur.clip)) cur = null } };
 poke.onclick = e => { const a = e && e.clientX && document.elementsFromPoint(e.clientX, e.clientY).map(x => x.closest('a')).find(Boolean); a ? a.click() : provoke() };
 const script = (x, list) => { me.x = x; cur = null; want = false; since = -1e9; plan = list.map(o => typeof o === 'string' ? { clip: o } : o) };
-window.TOY = { tick, script, get S() { return S }, get left() { return plan.length + (cur ? 1 : 0) }, smash, jelly, get state() { return { x: Math.round(me.x), clip: me.clip, hold: me.hold, fly: !!fly, hit: hit && +hit.t.toFixed(2), goo: !!(jelly && jelly.on), thrown } }, throwNow(n) { if (n) while (!BAG[thrown % BAG.length].startsWith(n)) thrown++; provoke() } };
+window.TOY = { tick, prank(n) { plan = []; cur = null; prank(n) }, hello(music) { since = 0; cur = null; plan = music ? [{ clip: ready('star') ? 'star' : 'spin' }] : [{ clip: 'bored', dur: 1.3 }]; if (!music) setTimeout(() => say('fine.', 1.8), 60) }, get clipId() { return cur }, script, get S() { return S }, get left() { return plan.length + (cur ? 1 : 0) }, smash, jelly, get state() { return { x: Math.round(me.x), clip: me.clip, hold: me.hold, fly: !!fly, croc: !!croc, dragon: !!dragon, y: Math.round(me.dy), light: +(CLUB.a || 0).toFixed(2), hit: hit && +hit.t.toFixed(2), goo: !!(jelly && jelly.on), thrown } }, throwNow(n) { if (n) while (!BAG[thrown % BAG.length].startsWith(n)) thrown++; provoke() } };
 })();

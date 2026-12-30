@@ -13,11 +13,11 @@ body{overflow-x:clip}
 a{color:inherit}
 :focus-visible{outline:4px solid #2f5bf0;outline-offset:3px;border-radius:12px}
 /* top bar */
-nav{position:fixed;z-index:4;top:16px;left:clamp(12px,2.4vw,40px);right:clamp(12px,2.4vw,40px);display:flex;gap:8px}
+nav{position:fixed;z-index:6;top:16px;left:clamp(12px,2.4vw,40px);right:clamp(12px,2.4vw,40px);display:flex;gap:8px}
 nav a,nav button{font:900 14px Un;text-decoration:none;color:#17150f;background:#fff;border:3px solid #17150f;border-radius:99px;padding:8px 16px;cursor:pointer;transition:transform .15s}
 nav a:hover,nav button:hover{transform:translateY(-3px)}
 nav a.on{background:#17150f;color:#fff}
-nav button{margin-left:auto;background:#ffd66b}
+nav button{background:#ffd66b}#mu{margin-left:auto}
 nav button[aria-pressed=false]{background:#fff}
 /* hero */
 #hero{min-height:100vh;min-height:100svh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:clamp(10px,1.9vh,20px);text-align:center;padding:66px 20px 36vh;background:radial-gradient(circle at 50% 38%,#fff 0,#fff8 26%,#fff0 60%),repeating-conic-gradient(from 0deg at 50% 38%,#fff3d3 0 6deg,#ffe3a0 6deg 12deg)}
@@ -54,16 +54,39 @@ li:after{content:"";position:absolute;left:9.5px;top:5px;width:7px;height:13px;b
 .two{display:grid;grid-template-columns:1fr 1fr;gap:18px;width:min(1240px,100%)}
 .two img{width:100%;display:block;transition:transform .15s}.two a:hover img{transform:translateY(-4px)}
 /* the toy: always on the bottom edge of the window. What he throws covers the window but never blocks a click */
-#toy,#goo{position:fixed;inset:0;width:100vw;height:100vh;height:100dvh;pointer-events:none}
-#toy{z-index:6}#goo{z-index:7}
-#poke{position:fixed;left:0;top:0;z-index:5;border:0;background:none;padding:0;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+#toy,#goo,#club{position:fixed;inset:0;width:100vw;height:100vh;height:100dvh;pointer-events:none}
+#club{z-index:5}#toy{z-index:8}#goo{z-index:9}
+/* club time: the room goes dark, the words float above the lights and turn white */
+main{position:relative}#hero h1,#hero p,#hero small,.name,.p h2,.when,.p li,.b,#end h2,.keys,.two{position:relative;z-index:6}
+.p{transition:background .4s}#hero p,#hero small,h2,.when,li,nav a,nav button{transition:color .3s,background .3s,border-color .3s,transform .15s}
+.night .p{background:#40336f}.night #hero{background:radial-gradient(circle at 50% 38%,#8d74d6 0,#8d74d600 55%),repeating-conic-gradient(from 0deg at 50% 38%,#5b4899 0 6deg,#3a2d68 6deg 12deg)}.night #end{background:repeating-conic-gradient(from 0deg at 50% 100%,#5b4899 0 6deg,#3a2d68 6deg 12deg)}.night #hero p,.night .p h2,.night #end h2,.night li{color:#fff;text-shadow:0 0 3px #0b0818,0 1px 8px #0b0818,0 0 18px #0b0818}
+.night #hero small,.night .when{background:#120d26e0;color:#fff;border-color:#fff}.night .when{border-color:var(--c)}.night .when b{color:#ffd66b}
+.night nav a,.night nav button{background:#120d26e0;color:#fff;border-color:#fff}.night nav a.on,.night nav button[aria-pressed=true]{background:#fff;color:#17150f}
+/* he begs for music. Everything waits until you answer him */
+#ask{position:fixed;inset:0;z-index:20;border:0;width:100vw;height:100vh;height:100dvh;max-width:none;max-height:none;padding:clamp(18px,4vh,44px) 16px clamp(16px,3.4vh,34px);display:flex;flex-direction:column;align-items:center;justify-content:space-between;text-align:center;overflow:hidden;color:#17150f;background:#ffe3a0;transition:transform .7s cubic-bezier(.6,-.2,.7,.4)}
+#ask[hidden]{display:none}#ask.bye{transform:translateY(-104%)}
+#ask:before{content:"";position:absolute;inset:-60vmax;z-index:-1;background:radial-gradient(circle,#fff 0,#fff8 16%,#fff0 36%),repeating-conic-gradient(#fff3d3 0 6deg,#ffdc8e 6deg 12deg);animation:turn 60s linear infinite}
+@keyframes turn{to{transform:rotate(1turn)}}
+#ask h2{font:900 min(7.4vw,12.4vh)/1 Un;margin:0;display:flex;flex-wrap:wrap;justify-content:center;align-items:baseline;gap:.1em .34em}
+#ask h2 span{display:inline-block;animation:beg .96s ease-in-out infinite}#ask h2 span:nth-child(1){font-size:.58em}#ask h2 span:nth-child(2){font-size:.78em;animation-delay:-.32s}#ask h2 span:nth-child(3){color:#e8481a;animation-delay:-.64s}
+@keyframes beg{0%,100%{transform:rotate(-2.4deg) translateY(0)}50%{transform:rotate(2.4deg) translateY(-.09em)}}
+#ask p{font-weight:700;font-size:clamp(20px,3.6vh,34px);line-height:1.2;margin-top:1.4vh}
+#beg{height:min(56vh,118vw);width:auto;margin:-1vh 0 -4.5vh;position:relative;z-index:0;pointer-events:none}
+#ask div{position:relative;z-index:1;display:grid;justify-items:center;gap:1.4vh}
+#yes{font:900 clamp(20px,3.5vh,32px) Un;color:#fff;background:#e8481a;border:0;border-radius:99px;padding:.72em 1.5em .78em;box-shadow:0 .28em 0 #17150f,0 0 0 4px #17150f;cursor:pointer;animation:nudge .96s ease-in-out infinite}
+@keyframes nudge{50%{transform:scale(1.045)}}
+#yes:hover{background:#ff5a24}#yes:active{animation:none;transform:translateY(.24em);box-shadow:0 .04em 0 #17150f,0 0 0 4px #17150f}
+#no{font:700 clamp(16px,2.2vh,19px) Sg;color:#17150f;background:none;border:0;text-decoration:underline;text-underline-offset:4px;padding:8px 14px;cursor:pointer}
+#poke{position:fixed;left:0;top:0;z-index:7;border:0;background:none;padding:0;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 @media(max-width:1000px){.p,.p:nth-of-type(odd){grid-template-columns:minmax(0,1fr);gap:26px}.p .film{order:-1}}
-@media(max-width:767px){html{font-size:17px}nav{gap:4px;left:8px;right:8px;top:8px;flex-wrap:wrap}nav a{font-size:11.5px;padding:7px 10px;border-width:2px}nav button{font-size:11.5px;padding:7px 10px;border-width:2px;margin:0}
+@media(max-width:767px){html{font-size:17px}nav{gap:4px;left:8px;right:8px;top:8px;flex-wrap:wrap}nav a{font-size:11.5px;padding:7px 10px;border-width:2px}nav button{font-size:11.5px;padding:7px 10px;border-width:2px}#mu{margin:0}
 .p{padding:92px 14px 64px}.film{border-width:3px;border-radius:20px;box-shadow:5px 6px 0 #17150f}.b a{font-size:15px;padding:13px 20px 14px}.two{grid-template-columns:1fr}.keys a{padding:16px 22px}#hero h1 img{height:min(11vh,12.8vw)}#hero{padding-bottom:36vh}}
 @media(max-height:760px) and (min-width:768px){#hero{padding-top:60px;padding-bottom:40vh;gap:9px}#hero h1{gap:6px}#hero h1 img{height:min(16.5vh,11.2vw)}#hero p{font-size:clamp(20px,1.6vw,25px)}#hero small{font-size:16px;padding:6px 18px}}
-@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important}}
+@media(max-width:600px){#ask h2{font-size:15.5vw}#ask h2 span:nth-child(3){flex-basis:100%;font-size:1.02em;line-height:.95}#beg{height:min(50vh,112vw)}#yes{font-size:min(6.1vw,26px);white-space:nowrap}}
+@media(prefers-reduced-motion:reduce){#ask *,#ask:before{animation:none!important}html{scroll-behavior:auto}*{transition:none!important}}
 </style></head><body>
-<nav aria-label="Projects"><a href="#forge">Forge</a><a href="#alex">ALEX</a><a href="#troupe">Troupe</a><a href="#train">trAIn</a><a href="#end">Say hi</a><button id="sw" type="button">He throws: on</button></nav>
+<section id="ask" role="dialog" aria-modal="true" aria-labelledby="askt" hidden><div><h2 id="askt"><span>please</span> <span>please</span> <span>PLEASE</span></h2><p>Turn on the music. I can’t dance without it.</p></div><canvas id="beg" aria-hidden="true"></canvas><div><button id="yes" type="button">Turn on the music</button><button id="no" type="button">No music, just let me in</button></div></section>
+<nav aria-label="Projects"><a href="#forge">Forge</a><a href="#alex">ALEX</a><a href="#troupe">Troupe</a><a href="#train">trAIn</a><a href="#end">Say hi</a><button id="mu" type="button" aria-pressed="false">Music: off</button><button id="sw" type="button">Pranks: on</button></nav>
 <main>
 <header id="hero"><h1><img src="assets/name1.webp" alt="Saksham"><img src="assets/name2.webp" alt="Singh"></h1><p>Full-stack and AI developer. I build tools that teach you, listen to you and check the work.</p><small>He throws things when he gets bored. Click him if you can’t wait.</small></header>
 <section class="p" id="forge" style="--c:#d8400f;--bg:#fff6e2"><div class="film"><video src="assets/forge.mp4" muted loop playsinline preload="metadata" aria-label="The toy strikes an anvil and a glowing chip fills the picture: Forge."></video></div><div><span class="name">Forge</span><h2>A mentor that makes you finish.</h2><p class="when"><b>Use it when</b>You keep saving tutorials, but the project never gets built.</p><ul><li>Name a project. It writes a daily plan for 30, 60 or 84 days.</li><li>Every day: three short lessons, one build mission, one test.</li><li>It checks your code. Pass, and the next day unlocks.</li></ul><div class="b"><a href="https://github.com/sakshamXcode/forge">Open Forge</a></div></div></section>
@@ -72,10 +95,17 @@ li:after{content:"";position:absolute;left:9.5px;top:5px;width:7px;height:13px;b
 <section class="p" id="train" style="--c:#a86c00;--bg:#ffffff"><div class="film"><video src="assets/train.mp4" muted loop playsinline preload="metadata" aria-label="The toy charges a ball of energy that turns into a train and fills the picture."></video></div><div><span class="name">trAIn</span><h2>A career coach that is always free to talk.</h2><p class="when"><b>Use it when</b>An interview is coming and there is nobody to practise with.</p><ul><li>Mock interviews with instant feedback, and scores over time.</li><li>Writes your resume and cover letters with you.</li><li>Coding questions, salaries and skills in demand.</li></ul><div class="b"><a href="https://train-ai-coach.vercel.app">Try it live</a><a class="alt" href="https://github.com/sakshamXcode/trAIn-AI-Career-Coach">See the code</a></div></div></section>
 <footer id="end"><h2>That’s the lot. Say hi.</h2><div class="keys"><a href="https://www.linkedin.com/in/saksham-singh-a00158272/">LinkedIn</a><a href="mailto:sakshamsingh4848@gmail.com">Email me</a><a href="https://instagram.com/mera_sakshu_sakshu">Instagram</a><a href="https://x.com/SakshamSin70723">X</a></div><div class="two"><a href="https://your-goldfish.vercel.app"><img src="assets/mini-goldfish.svg" alt="Your Goldfish: couples catch date ideas before they swim away. Open it live."></a><a href="https://the-saksham-world.vercel.app"><img src="assets/mini-world.svg" alt="The Saksham World: my portfolio, hosted by a robot who gets sleepy. Open it live."></a></div></footer>
 </main>
-<canvas id="toy" aria-hidden="true"></canvas><canvas id="goo" aria-hidden="true" hidden></canvas>
+<canvas id="club" aria-hidden="true" hidden></canvas><canvas id="toy" aria-hidden="true"></canvas><canvas id="goo" aria-hidden="true" hidden></canvas>
 <button id="poke" type="button" aria-label="Make the toy throw something at the screen"></button>
-<script src="assets/mini.js"></script><script src="assets/props.js"></script><script src="mini.js"></script>
+<script src="assets/mini.js"></script><script src="assets/props.js"></script><script src="sound.js"></script><script src="club.js"></script><script src="mini.js"></script>
 <script>
+// the question at the door. Without scripts the page simply opens; ?manual is for filming and testing
+(()=>{const ask=document.getElementById('ask'),rest=[...document.querySelectorAll('nav,main,#poke')],q=new URLSearchParams(location.search);if(q.has('manual')&&!q.has('ask'))return;
+const c=document.getElementById('beg'),x=c.getContext('2d'),[w,h]=window.PLEAD,i=new Image();c.width=w;c.height=h;i.src='assets/plead.webp';ask.hidden=false;document.body.style.overflow='hidden';rest.forEach(e=>e.inert=true);
+const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;let on=true,t0=0;const draw=t=>{if(!on)return;const f=calm?0:Math.floor(t/48)%20;if(i.complete&&i.naturalWidth){x.clearRect(0,0,w,h);x.drawImage(i,f%5*w,Math.floor(f/5)*h,w,h,0,0,w,h)}requestAnimationFrame(draw)};requestAnimationFrame(draw);
+const leave=music=>{if(!on||ask.classList.contains('bye'))return;if(music)SOUND.start();ask.classList.add('bye');rest.forEach(e=>e.inert=false);document.body.style.overflow='';TOY.hello(music);setTimeout(()=>{on=false;ask.hidden=true},calm?0:750)};
+document.getElementById('yes').onclick=()=>leave(true);document.getElementById('no').onclick=()=>leave(false);addEventListener('keydown',e=>{if(e.key==='Escape')leave(false)});document.getElementById('yes').focus({preventScroll:true});
+document.readyState==='complete'?SOUND.preload():addEventListener('load',()=>SOUND.preload());window.ASKING=()=>on&&!ask.classList.contains('bye')})();
 const still=matchMedia('(prefers-reduced-motion:reduce)').matches,nav=[...document.querySelectorAll('nav a')];
 document.querySelectorAll('.p,#end,#hero').forEach(s=>{const v=s.querySelector('video');if(v&&still)v.controls=true;
   if(v)new IntersectionObserver(([e])=>{if(still)return;e.isIntersecting?v.play().catch(()=>{}):v.pause()},{threshold:.15}).observe(s);
