@@ -9,7 +9,7 @@ GUESTS.add('frogs', {
   front(g, w) {
     for (const f of [...g.f].reverse()) {
       const him = w.past(.04 + .065 * f.i), place = him.x + f.side * (168 + 114 * f.i) * w.S, off = f.side > 0 ? w.W + 90 * w.S : -90 * w.S, b = w.beat;
-      let u = him.u, clip = { twist: 'hop', swing: 'hop', moon: 'hop', kuthua: 'ka', kuthub: 'kb', kuthuc: 'kc', pump: 'kc', roof: 'kc', star: 'hop', lunge: 'ka', disco: 'ka', wave: 'ka', whistle: 'whistle', spin: 'spin', duck: 'duck', panic: 'duck' }[him.clip] || 'ka', x = place, k = g.leave ? w.clamp((g.leave - .15 * (2 - f.i)) / 2, 0, 1) : 1 - w.clamp((b - f.at) / 5, 0, 1);
+      let u = him.u, clip = { twist: 'hop', swing: 'hop', moon: 'hop', kuthua: 'ka', kuthub: 'kb', kuthuc: 'kc', pump: 'kc', roof: 'kc', star: 'hop', lunge: 'ka', disco: 'ka', wave: 'ka', whistle: 'whistle', strut: 'hop', glide: 'hop', kick: 'kb', whirl: 'spin', spin: 'spin', duck: 'duck', panic: 'duck' }[him.clip] || 'ka', x = place, k = g.leave ? w.clamp((g.leave - .15 * (2 - f.i)) / 2, 0, 1) : 1 - w.clamp((b - f.at) / 5, 0, 1);
       if (k > 0) { const n = 5, q = k * n, j = Math.floor(q), a = w.ease(w.clamp((q - j - .25) / .75, 0, 1)); x = w.lerp(place, off, Math.min(1, (j + a) / n)); clip = 'hop'; u = b / 2 } else if (clip === 'hop') u = b / 2 - .03 * f.i;
       if (clip === 'duck') u = Math.min(.95, him.u * 3); const flip = him.flip < 0; w.shadow(x, 0, .68 * f.k); w.sprite('frogs', clip, u, x, w.floor + 5 * w.S, { skin: f.skin, scale: f.k * 1.28, flip }); w.lit(x)
     }

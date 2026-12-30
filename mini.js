@@ -1,19 +1,22 @@
-/* The live toy. He stands on the bottom edge of the browser window and dances from side to side.
-   When he gets bored he picks something up and throws it at whoever is looking.
-   jelly  : simulated blobs, sticks to the screen, wobbles, slides off slowly. The mouse can wipe it.
-   hammer : cracks the glass, the screen goes red and buzzes, then the glass falls out.
-   croc   : bites him from below and drags him under the window. He climbs back up on his own.
-   dragon : flies over his head.
-   He is never idle: the show is a chain of scenes in random order, each with its own song, light and friends (guests.js).
+/* The live toy. He stands on the bottom edge of the browser window and dances. The menu at the top says what happens to him (SHOWS):
+   mj      : just him, from side to side, to his own song. This is what every visit starts with
+   friends : guests of the kind "dance" (guests.js) come with their song, and only then the mirror ball comes down
+   scare   : something builds up, and then a dragon, a crocodile or a guest of the kind "pass" is there
+   throw   : he picks something up and throws it at whoever is looking. A click on him does that in every show
+             jelly: simulated blobs, stick to the screen, wobble, slide off slowly, the mouse can wipe them. hammer: cracks the glass, the screen goes red and buzzes
+   chill   : coffee, juggling, air guitar
+   mix     : all of it in random order
    Nothing here blocks the page: scrolling and links keep working underneath. */
 (() => {
 const D = window.MINI, PR = window.PROPS, Q = new URLSearchParams(location.search), manual = Q.has('manual');
 const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
 const calmPage = () => { if (page.style.transform || page.style.left) page.style.transform = page.style.left = page.style.top = '' };
-const page = document.querySelector('main'), cv = document.getElementById('toy'), cx = cv.getContext('2d'), poke = document.getElementById('poke'), sw = document.getElementById('sw');
-const img = (s, late) => { const i = new Image(), go = () => i.src = 'assets/' + s + '.webp'; late && document.readyState !== 'complete' ? addEventListener('load', go) : go(); return i };
-const sheets = [...Array(D.n).keys()].map(i => img('mini' + i, i > 4)),   // everyday moves first, club moves and trouble after the page has loaded
-  props = {}; for (const k in PR) props[k] = img(k, /croc|^d/.test(k));
+const page = document.querySelector('main'), cv = document.getElementById('toy'), cx = cv.getContext('2d'), poke = document.getElementById('poke');
+const sheets = [...Array(D.n)].map(() => new Image()), props = {}; for (const k in PR) props[k] = new Image();
+const VER = new URL(document.currentScript.src).search;   // ?v=4 in index.html: count it up when moves or scripts change, so nobody gets new code with old pictures
+const get = (i, s) => i.src ? i.wait : (i.src = 'assets/' + s + '.webp' + VER, i.wait = new Promise(ok => { i.onload = i.onerror = ok }));   // pictures are fetched when a show needs them
+const getMoves = names => Promise.all([...new Set(names.flatMap(c => D.clips[c].map(f => f[0])))].map(n => get(sheets[n], 'mini' + n))), getProps = re => Promise.all(Object.keys(PR).filter(k => re.test(k)).map(k => get(props[k], k)));
+D.clips.look = D.clips.bored.slice(28, 56);          // a glance to the left, one to the right
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), lerp = (a, b, t) => a + (b - a) * t, ease = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t) }, out = (t, p = 3) => 1 - Math.pow(1 - clamp(t, 0, 1), p), rnd = (a, b) => a + Math.random() * (b - a);
 let W, H, dpr, S;                                   // S = size of the toy on this screen
 const fit = () => { dpr = Math.min(devicePixelRatio || 1, 1.75); W = innerWidth; H = innerHeight; cv.width = W * dpr; cv.height = H * dpr; S = (+Q.get('size') || clamp(Math.min(H * .285, W * .37), 125, 270)) / 318; jelly && jelly.fit(); CLUB.fit() };
@@ -109,42 +112,73 @@ function drawHit(dt) {
 }
 
 /* ------------------------------------------------------------------ the toy himself */
-const FPS = D.fps, len = c => D.clips[c].length / FPS, G = D.ground; let me = { x: 0, dy: 0, clip: 'twist', t: 0, flip: 1, hold: null }, plan = [], dir = 1, thrown = 0, fly = null, falling = null, bubble = null, dragon = null, croc = null, auto = !calm && localStorage.getItem('throws') !== 'off';
+const FPS = D.fps, len = c => D.clips[c].length / FPS, G = D.ground; let me = { x: 0, dy: 0, clip: 'pop', t: 0, flip: 1, hold: null }, plan = [], dir = 1, thrown = 0, fly = null, falling = null, bubble = null, dragon = null, croc = null;
 const hop = () => 104 * S;
-const queue = (clip, o = {}) => plan.push({ clip: D.clips[clip] ? clip : 'swing', ...o }), say = (txt, t = 1.6) => bubble = { t: 0, txt, end: t }, gooey = () => jelly && jelly.on, busy = () => fly || hit || gooey() || dragon || croc || me.away || GUESTS.on('pass');
+const queue = (clip, o = {}) => plan.push({ clip: D.clips[clip] ? clip : 'pop', ...o }), say = (txt, t = 1.6) => bubble = { t: 0, txt, end: t }, gooey = () => jelly && jelly.on, busy = () => fly || hit || gooey() || dragon || croc || me.away || GUESTS.on('pass');
 const ready = c => !!D.clips[c]?.every(f => sheets[f[0]].complete && sheets[f[0]].naturalWidth);
-/* The show: scenes in random order, no two shows alike. Quiet scenes (walk) and big ones take turns.
-   walk  : he strolls, drinks coffee, juggles, plays air guitar, and once per walk there is trouble
-   club  : build-up, drop, mirror ball; somebody may fly through
-   guest : a friend from guests/list.js comes to dance, with the song that belongs to it */
+/* The shows. Each one is a chain of scenes, every scene a piece of one song. moves and props are the pictures it needs, next() gives the next scene */
 const deck = make => { let d = [], last; return () => { if (!d.length) { d = make().sort(() => Math.random() - .5); if (d.length > 1 && d[0] === last) d.push(d.shift()) } return last = d.shift() } };
-const one = a => a[Math.floor(Math.random() * a.length)], friends = GUESTS.list.filter(g => g.kind === 'dance'), big = deck(() => [...friends.map(g => g.id), ...Array(Math.max(1, Math.ceil(friends.length / 3))).fill('club')]), gag = deck(() => ['guitar', 'juggle', 'coffee', 'moon', 'spin', 'hops', 'hops', 'wave', 'disco']), mess = deck(() => ['jelly-red', 'hammer', 'croc', 'jelly-lime', 'dragon', 'pass', 'jelly-orange', 'croc', 'pass']);
-let scenes = 0, coming = friends.length && Math.random() < .6 ? friends[0].id : big(), trouble = false, passed = false, phrase = [], lastMove = '', starred = false;
-const summon = () => { if (coming !== 'club') GUESTS.load(coming) }, clubScene = (bars = one([12, 20, 20])) => ({ name: 'club', song: 'club', from: 4, bars });
-const scene = id => { const g = friends.find(g => g.id === id); if (!g) return clubScene(); const song = g.song || 'club'; return song === 'club' ? { ...clubScene(20), guest: id } : { name: song, song, from: 0, bars: SOUND.SONGS[song].bars, guest: id } };
-SOUND.pick = () => {
-  if (scenes++ % 2 === 0) { const id = coming; coming = Q.get('guest') || big(); if (id !== 'club' && auto && GUESTS.ready(id)) { const q = scene(id); if (SOUND.has(q.song)) return q } return clubScene() }
-  summon(); return { name: 'walk', song: 'club', ...one([{ from: 24, bars: 8 }, { from: 24, bars: 8 }, { from: 0, bars: 4 }]) }
-};
-function onScene() { trouble = passed = starred = false; phrase = []; GUESTS.bye('dance'); const q = SOUND.scene; if (q.guest) GUESTS.come(q.guest, stage) }
+const one = a => a[Math.floor(Math.random() * a.length)], ids = kind => GUESTS.list.filter(g => g.kind === kind).map(g => g.id);
+const nextFriend = deck(() => ids('dance')), nextFright = deck(() => ['dragon', 'croc', ...ids('pass')]), nextThrow = deck(() => ['jelly-red', 'hammer', 'jelly-lime', 'hammer', 'jelly-orange']), nextGag = deck(() => ['guitar', 'juggle', 'coffee', 'moon', 'guitar', 'juggle']);
+const MJ = ['pop', 'strut', 'glide', 'kick', 'whirl', 'toe', 'lean', 'moon', 'star', 'disco'], THROW = ['pick', 'throw', 'laugh', 'oops', 'bored'], solo = (from = 0, bars = 24) => ({ name: 'mj', song: 'groove', from, bars });
+const party = id => { const song = GUESTS.list.find(g => g.id === id)?.song || 'club', own = visits[id] = (visits[id] || 0) + 1; return song !== 'club' && own % 2 ? { name: song, song, from: 0, bars: song === 'groove' ? 16 : SOUND.SONGS[song].bars, guest: id } : { name: 'club', song: 'club', from: 4, bars: 20, guest: id } }, visits = {};   // every second visit to the club song
+const SHOWS = {
+  mj: { name: 'MJ dance', moves: MJ, next: () => solo() },
+  friends: { name: 'Dance with friends', moves: [...MJ, 'twist', 'swing', 'spin', 'pump', 'lunge', 'wave', 'roof', 'kuthua', 'kuthub', 'kuthuc', 'whistle', 'duck'], songs: ['kuthu', 'club'], guests: 'dance', next: n => n % 2 ? solo(one([0, 16]), 4) : party(nextFriend()) },
+  scare: { name: 'Scare him', moves: [...MJ, ...THROW, 'panic', 'climb', 'duck'], props: /^croc|^d/, songs: ['club'], guests: 'pass', next: n => ({ name: 'scare', song: 'club', ...(n ? { from: 4, bars: 8 } : { from: 6, bars: 6 }) }) },   // the build-up of the club song, and what comes is no party
+  throw: { name: 'Throw things at me', moves: [...MJ, ...THROW], props: /^jelly|^hammer/, next: () => ({ ...solo(), name: 'throw' }) },
+  chill: { name: 'Chill time', moves: ['twist', 'swing', 'spin', 'moon', 'guitar', 'juggle', 'coffee'], songs: ['club'], next: () => ({ name: 'chill', song: 'club', from: 24, bars: 8 }) },
+  mix: { name: 'Surprise me', next: () => { const k = nextShow(), q = SHOWS[k].next(k === 'scare' ? 1 : 0); return q.song === 'groove' ? { ...q, from: one([0, 8]), bars: 8 } : q } }
+}, nextShow = deck(() => ['mj', 'friends', 'scare', 'throw', 'chill']);
+{ const all = ['mj', 'friends', 'scare', 'throw', 'chill'].map(k => SHOWS[k]); Object.assign(SHOWS.mix, { moves: [...new Set(all.flatMap(s => s.moves))], props: /./, songs: ['kuthu', 'club'], guests: /./ }) }
+const fetchShow = k => { const s = SHOWS[k]; return Promise.all([getMoves(s.moves), s.props && getProps(s.props), ...(s.songs || []).map(n => SOUND.fetch(n)), ...GUESTS.list.filter(g => s.guests && g.kind.match(s.guests)).map(g => GUESTS.load(g.id))]).catch(() => {}) };
+let show = 'mj', scenes = 0, trouble = false, phrase = [], lastMove = '', starred = false, quiet = 0;
+const nextScene = SOUND.pick = () => SHOWS[show].next(scenes++);
+function onScene() { trouble = starred = false; phrase = []; GUESTS.bye('dance'); const q = SOUND.scene; if (q.guest) GUESTS.load(q.guest).then(() => { if (SOUND.scene === q && GUESTS.ready(q.guest)) GUESTS.come(q.guest, stage) }) }
+const cutTo = q => SOUND.cut(q).then(() => { if (!me.dy && !(cur && /panic|climb/.test(cur.clip)) && !plan.some(p => p.up)) { plan = []; cur = null; me.hold = null } onScene() });   // whatever he was doing stops, only the crocodile finishes its bite
+function choose(k) {
+  show = k; scenes = 0; quiet = clock - 1.5; GUESTS.bye(); label(); if (k === 'friends' && ready('whistle')) { plan = plan.filter(p => p.up); queue('whistle') }
+  const slow = setTimeout(() => show === k && say('one moment…', 1.6), 600); return fetchShow(k).then(() => { clearTimeout(slow); return show === k && cutTo(nextScene()) })
+}
 function prank(n) {
   thrown++; if (n === 'croc') { if (!ready('climb')) return; queue('panic', { croc: 1, dur: 2.9 }); queue('climb', { up: 1 }); return }
   if (n === 'dragon') { if (ready('duck') && !GUESTS.on('pass')) callDragon(); return }
-  if (n === 'pass') { if (ready('duck') && !GUESTS.invite('pass', stage)) callDragon(); return }
+  if (GUESTS.list.some(g => g.id === n)) { if (GUESTS.ready(n)) GUESTS.come(n, stage); return }
   queue('pick', { grab: n }); queue('throw'); for (let i = 0; i < 4; i++) queue(n === 'hammer' ? 'oops' : 'laugh')
 }
-const clickBag = deck(() => ['jelly-red', 'hammer', 'jelly-lime', 'croc', 'hammer', 'jelly-orange']);
 function think() {                                                   // what next?
-  const q = SOUND.scene, m = 95 * S; if (me.away) return queue('swoon');
-  if (want) { want = false; prank(click || clickBag()); click = ''; if (plan.length) return }
-  ({ walk, club, love, kuthu }[q.name] || walk)(m, SOUND.beat, q)
+  const q = SOUND.scene, m = 95 * S; if (me.away) return queue('pop');
+  if (want) { want = false; prank(click || nextThrow()); click = ''; if (plan.length) return }
+  ({ club, scare, kuthu, chill, throw: pitch }[q.name] || mj)(m, SOUND.beat, q)
 }
+/* his own dance. Figures of four bars, eight moves of two beats each. s = the direction he sets off in, k = less way on narrow windows */
+const WAY = 162, FIG = {
+  verse: [['pop', 'pop', 'strut+', 'strut+', 'glide+', 'glide+', 'whirl', 'toe+'], ['strut+', 'strut+', 'kick+', 'pop', 'moon-', 'moon-', 'moon-', 'whirl'], ['pop', 'kick+', 'pop', 'kick-', 'glide+', 'glide+', 'glide+', 'toe+'], ['strut+', 'strut+', 'strut+', 'whirl', 'pop', 'moon-', 'moon-', 'toe-']],
+  chorus: [['star', 'kick+', 'kick-', 'whirl', 'moon+', 'moon+', 'moon+', 'toe+'], ['whirl', 'disco+', 'glide+', 'glide+', 'kick+', 'disco-', 'glide-', 'glide-'], ['star', 'disco+', 'moon-', 'moon-', 'whirl', 'kick-', 'pop', 'toe-']],
+  stop: [['lean+4', 'pop', 'lean-4', 'pop', 'whirl'], ['pop', 'pop', 'lean+4', 'whirl', 'toe+', 'kick+', 'pop']]
+}, lastFig = {}, step = m => ({ strut: WAY, glide: 150, moon: 198 }[m.replace(/\W.*/, '')] || 0) * (m.includes('-') ? -1 : m.includes('+') ? 1 : 0), beats = m => m.includes('4') ? 4 : 2;
+function mj(m, beat, q) {
+  if (!phrase.length) {
+    const bar = SOUND.bar % 24, kind = q.name === 'scare' || bar < 7.9 ? 'verse' : bar > 15.9 && bar < 19.9 ? 'stop' : 'chorus', free = [me.x - m, W - m - me.x], left = 16 - Math.round(beat / 2) * 2 % 16; let best = null;
+    for (const fig of [...FIG[kind].filter(f => f !== lastFig[kind]).sort(() => Math.random() - .5), ['strut+', 'strut+', 'pop', 'kick+', 'glide+', 'pop', 'whirl', 'toe+']]) for (const s of [1, -1]) {   // the first figure that fits between here and the edges of the window, towards the emptier side
+      const f = fig.slice(); while (f.length > 1 && f.reduce((a, c) => a + beats(c), 0) > left) f.shift();   // after an interruption he joins in where the music is
+      let x = 0, lo = 0, hi = 0; for (const c of f) { x += step(c) * s * S; lo = Math.min(lo, x); hi = Math.max(hi, x) } const k = clamp(Math.min(1, lo ? free[0] / -lo : 1, hi ? free[1] / hi : 1), 0, 1), v = Math.min(k, .8) + (x * (free[1] - free[0]) > 0 ? .1 : 0);
+      if (!best || v > best.v + 1e-6) best = { v, k, s, f, fig }
+    }
+    lastFig[kind] = best.fig; phrase = best.f.map(c => [c, best.s, best.k])
+  }
+  const [c, s, k] = phrase.shift(), n = c.replace(/\W.*/, ''), d = (c.includes('-') ? -1 : 1) * s, way = step(c) * s * k * S;
+  if (n === 'moon') queue('moon', { flip: -d, slide: way / len('moon') }); else queue(n, { flip: d, slide: way, even: true, ...(beats(c) > 2 ? { dur: 2 } : {}) })
+}
+function scare(m, beat, q) {                                         // he feels it coming
+  const bar = SOUND.bar; if (bar > 7.9 && !trouble && !busy()) { trouble = true; prank(nextFright()); if (plan.length) return }
+  if (bar > 6.4 && bar < 7.4) return queue('look'); if (trouble && !busy() && Math.random() < .5) return queue('oops'); mj(m, beat, q)
+}
+function pitch(m, beat, q) { if (!busy() && clock - quiet > 3) return prank(nextThrow()); mj(m, beat, q) }
 const walkTo = (x, beats) => { const n = Math.max(1, Math.round(beats / 2)), step = clamp((x - me.x) / 2 / n, -hop() * 1.6, hop() * 1.6); queue(steps++ % 2 ? 'twist' : 'swing', { hops: 1, step }) };
-function walk(m, beat, q) {
-  if (auto && !trouble && scenes > 1 && beat > 6 && beat < q.bars * 4 - 14 && !busy()) { trouble = true; prank(mess()); if (plan.length) return }
-  if (steps++ % 3 < 1 || !ready('coffee')) return stroll(m); const g = gag(), left = q.bars * 4 - beat;
-  if (g === 'coffee') { if (left > 9 && !busy()) return queue('coffee'); return stroll(m) } if (g === 'hops') { stroll(m); return stroll(m) }
-  if (g === 'moon') { dir = me.x > W / 2 ? -1 : 1; if (dir > 0) return stroll(m); queue('moon', { slide: -330 * S }); return queue('spin') } if (g === 'spin') return queue('spin');
+function chill(m, beat, q) {
+  if (steps++ % 3 < 1) return stroll(m); const g = nextGag(), left = q.bars * 4 - beat;
+  if (g === 'coffee') return left > 9 ? queue('coffee') : stroll(m); if (g === 'moon') { if (me.x < W / 2) return stroll(m); queue('moon', { slide: -330 * S }); return queue('spin') }
   const f = Math.random() < .5 ? 1 : -1; for (let i = 0; i < (g === 'juggle' ? 4 : 2); i++) queue(g, { flip: g === 'juggle' ? 1 : f })
 }
 function stroll(m) {                                                 // across the window and moonwalk back
@@ -156,27 +190,23 @@ function phrases(moves, wide) {                                      // the same
   const [c, flip, s] = phrase.shift(); queue(c, c === 'twist' || c === 'swing' ? { hops: 1, step: s * hop() } : { flip, slide: s * Math.min(70 * S, W * wide) })
 }
 function club(m, beat, q) {
-  const bar = SOUND.bar, all = ready('roof') && ready('star');
-  if (bar < 7.9) { if (bar > 6.9) return queue(all ? 'roof' : 'spin'); return walkTo(W / 2, (7 - bar) * 4) }
-  if (!starred) { starred = true; phrase = []; if (all) return queue('star') }
-  if (auto && !passed && !trouble && bar > 10 + 6 * Math.random() && bar < q.from + q.bars - 4 && !busy()) { trouble = true; prank(Math.random() < .3 ? 'dragon' : 'pass'); if (plan.length) return }
-  phrases(all ? ['pump', 'disco', 'lunge', 'wave', 'roof', 'twist', 'swing'] : ['twist', 'swing'], .06)
+  const bar = SOUND.bar; if (bar < 7.9) return bar > 6.9 ? queue('roof') : walkTo(W / 2, (7 - bar) * 4);
+  if (!starred) { starred = true; phrase = []; return queue('star') } phrases(['pump', 'disco', 'lunge', 'wave', 'roof', 'twist', 'swing'], .06)
 }
-function love(m, beat) { if (beat < 5) { const c = clamp(me.x, Math.min(W / 2, 300 * S), Math.max(W / 2, W - 480 * S)); if (Math.abs(c - me.x) > 20 * S) return walkTo(c, 4 - beat) } queue(ready('swoon') ? 'swoon' : 'wave') }
 function kuthu(m, beat, q) {
-  if (!ready('kuthua')) return phrases(['pump', 'lunge'], .05); if (beat < 7.5) return Math.abs(me.x - W / 2) > 30 * S && beat < 6 ? walkTo(W / 2, 6 - beat) : queue('whistle');
+  if (beat < 7.5) return Math.abs(me.x - W / 2) > 30 * S && beat < 6 ? walkTo(W / 2, 6 - beat) : queue('whistle');
   if (beat > q.bars * 4 - 2.6) return queue('star'); phrases(['kuthua', 'kuthub', 'kuthuc', 'kuthua', 'kuthub', 'kuthuc', 'pump'], .05)
 }
 let click = '';
 let steps = 0, want = false, cur = null;
 function advance(dt) {
   if (!cur) {
-    if (!plan.length) think(); if (!plan.length) stroll(95 * S); cur = plan.shift(); me.clip = cur.clip; me.t = 0; me.flip = cur.flip || 1; me.dy = 0; cur.x0 = me.x; if (cur.croc) croc = { t: 0, x: me.x }; if (cur.up) SOUND.play('hup'); cur.rate = 1;
+    if (!plan.length) think(); if (!plan.length) queue('pop'); cur = plan.shift(); me.clip = cur.clip; me.t = 0; me.flip = cur.flip || 1; me.dy = 0; cur.x0 = me.x; if (cur.croc) croc = { t: 0, x: me.x }; if (cur.up) SOUND.play('hup'); cur.rate = 1;
     const n = SOUND.time, l = cur.dur || len(cur.clip), B = SOUND.BEAT * 2; let e = Math.round((n + l) / B) * B; if (e - n < l * .62) e += B; cur.rate = l / (e - n)   // every move ends exactly on a beat, so his feet land in time
   }
   me.t += dt * cur.rate; const T = me.t, L = cur.dur || len(cur.clip); me.u = T / L;
   if (cur.hops) { const h = .4, i = Math.min(1, Math.floor(T / h)), u = clamp(T / h - i, 0, 1); me.x = cur.x0 + (cur.step ?? hop()) * (i + ease((u - .35) / .65)) }
-  if (cur.slide) me.x = cur.x0 + (cur.clip === 'moon' ? cur.slide * Math.min(T, L) : cur.slide * ease(T / L));
+  if (cur.slide) me.x = cur.x0 + (cur.clip === 'moon' ? cur.slide * Math.min(T, L) : cur.slide * (cur.even ? Math.min(1, T / L) : ease(T / L)));
   if (cur.grab && T > .36) me.hold = cur.grab;
   if (cur.croc) me.dy = T < .95 ? 0 : 420 * S * Math.pow(clamp((T - .95) / .62, 0, 1), 1.7);
   if (cur.clip === 'throw' && T > .50 && me.hold) { const [hx, hy] = hand(); launch(me.hold, hx, hy); me.hold = null }
@@ -197,7 +227,7 @@ function callDragon() { const right = me.x > W * .5; dragon = { t: 0, right, v: 
 function drawDragon(dt) {
   const d = dragon, U = DU * S; d.t += dt; d.x += d.v * dt; const mx = d.right ? W - me.x : me.x; if (!d.ducked && d.x > mx - d.v * 1.05) { d.ducked = 1; d.m = mx; if (!croc && !(cur && /panic|climb|throw/.test(cur.clip))) { plan = [{ clip: 'duck', dur: 3.25 }]; cur = null; me.hold = null } }
   if (d.m === undefined) d.g = mx; const low = H - 330 * S - 58 * S, Y = x => low - d.a + d.a * Math.cos((x - (d.m ?? d.g)) / d.w * 6.283) + Math.sin(x / 90 + d.t * 3) * 3 * S;
-  if (d.x - d.max > W) { dragon = null; return }
+  if (d.x - d.max > W) { dragon = null; say('was that a dragon?', 2); return }
   cx.save(); if (d.right) { cx.translate(W, 0); cx.scale(-1, 1) }
   const chain = []; for (let i = 0, x = d.x; i <= RINGS; i++) { const st = (OFF[i] - (i ? OFF[i - 1] : 0)) * U, a = Math.atan2(Y(x) - Y(x - st), st); x -= st * Math.cos(a); chain.push([x, Y(x), Math.atan2(Y(x + 9) - Y(x - 9), 18)]) } const at2 = i => chain[i];   // measured along the curve, so the rings never drift apart
   for (let i = RINGS; i >= 0; i--) { const [x, y, r] = at2(i); if (x < -2 * U || x > W + 2 * U) continue; const z = 3.36 * U * ringK(i); if (i === RINGS) prop('dtail', x, y, z, r, 1, 1, .72, .5); else prop(i === 4 || i === 17 ? 'dleg' : 'dseg', x, y, z, r, 1, 1, .5, .515) }
@@ -215,7 +245,7 @@ function drawSparks(dt) {
   } cx.globalAlpha = 1
 }
 const at = (x, y) => [me.x + (x - G[0]) * S, H - 3 + me.dy + (y - G[1]) * S];
-const frameNo = () => { const n = D.clips[me.clip].length; let t = me.t; if (me.clip === 'panic') return Math.floor(t * FPS) % n; if (me.clip === 'duck' && t > 1.1) t = t < 2.4 ? 1.1 + (t - 1.1) % .65 : t - .65; return Math.min(n - 1, Math.floor(t * FPS)) };
+const frameNo = () => { const n = D.clips[me.clip].length; let t = me.t; if (me.clip === 'panic') return Math.floor(t * FPS) % n; if (me.clip === 'duck' && t > 1.1) t = t < 2.4 ? 1.1 + (t - 1.1) % .65 : t - .65; if (me.clip === 'lean' && cur?.dur) t = t < .5 ? t : t < cur.dur - .5 ? .5 : t - cur.dur + 1; return Math.min(n - 1, Math.floor(t * FPS)) };
 const hand = () => { const h = D.hands[me.clip][frameNo()]; return at(h[0], h[1]) };
 function prop(n, x, y, size, rot, sx = 1, sy = 1, gx = .5, gy = .5, a = 1) { const i = props[n], b = PR[n]; if (!i.complete || !i.naturalWidth) return; cx.save(); cx.globalAlpha = a; cx.translate(x, y); cx.rotate(rot); cx.scale(sx, sy); cx.drawImage(i, (b[0] - gx) * size, (b[1] - gy) * size, b[2] * size, b[3] * size); cx.restore() }
 function drawHeld(T) {
@@ -236,13 +266,14 @@ function clubLight() {                                               // red, gre
   cx.save(); cx.globalCompositeOperation = 'source-atop'; const g = cx.createLinearGradient(0, 0, W, 0), at = (x, c) => g.addColorStop(clamp(x / W, 0, 1), c); xs.forEach((x, i) => { at(x - r, `rgba(${mixc(i)},${.42 * lit})`); at(x - r * .16, `rgba(10,8,30,${.12 * lit})`); at(x + r, `rgba(${mixc(i + 1)},${.42 * lit})`) }); cx.fillStyle = g; cx.fillRect(0, H - 480 * S, W, 480 * S); cx.restore()
 }
 function drawToy(dt) {
-  if (!ready(me.clip)) me.clip = 'twist'; const f = D.clips[me.clip][frameNo()], [x, y] = at(f[5], f[6]), s = sheets[f[0]], T = me.t;
+  if (!ready(me.clip)) me.clip = 'pop'; if (!ready(me.clip)) return; const f = D.clips[me.clip][frameNo()], [x, y] = at(f[5], f[6]), s = sheets[f[0]], T = me.t;
   const lift = clamp((G[1] - f[6] - f[4]) / 60, 0, 1); cx.save(); cx.globalAlpha = me.away || me.dy || me.clip === 'climb' && T < 2.3 ? 0 : 1; cx.translate(me.x, H - 5); cx.scale(1, .13); const sg = cx.createRadialGradient(0, 0, 0, 0, 0, 105 * S); sg.addColorStop(0, `rgba(40,24,0,${.5 - .28 * lift})`); sg.addColorStop(1, 'rgba(40,24,0,0)'); cx.fillStyle = sg; cx.beginPath(); cx.arc(0, 0, 105 * S, 0, 7); cx.fill(); cx.restore();
   const cocked = me.hold && me.clip === 'throw' && T > .10 && T < .42; if (cocked) drawHeld(T);
   GUESTS.draw(stage, 'back'); if (s.complete && !me.away) { cx.save(); if (me.flip < 0) { cx.translate(2 * me.x, 0); cx.scale(-1, 1) } cx.drawImage(s, f[1], f[2], f[3], f[4], x, y, f[3] * S, f[4] * S); cx.restore() }
   GUESTS.draw(stage, 'front'); clubLight();
   if (me.hold && !cocked) drawHeld(T);
-  if (bubble) { const b = bubble; b.t += dt; const t = b.t, txt = b.txt ? (t < .1 ? '' : b.txt) : t < .5 ? '' : t < 1.4 ? 'so bored…' : t < 3.05 ? '. . .'.slice(0, 1 + 2 * (Math.floor(t * 3) % 3)) : '!'; if (t > (b.end || 4)) bubble = null; else if (txt) { const fs = clamp(30 * S, 17, 24), side = me.x > W * .62 ? -1 : 1, py = H - 326 * S; cx.font = `700 ${txt === '!' ? fs * 1.6 : fs}px Sg`; const w = Math.max(fs * 2.4, cx.measureText(txt).width + fs * 1.5), h = fs * 2.1, px = side > 0 ? me.x + 84 * S : me.x - 84 * S - w, q = side > 0 ? px : px + w; cx.fillStyle = '#17150f'; cx.beginPath(); cx.roundRect(px - 3, py - h / 2 - 3, w + 6, h + 6, h / 2); cx.fill(); cx.beginPath(); cx.arc(q - 2 * side, py + h * .62, 8 * S + 3, 0, 7); cx.arc(q - 14 * S * side, py + h * .95, 5 * S + 3, 0, 7); cx.fill(); cx.fillStyle = txt === '!' ? '#ffd34d' : '#fff'; cx.beginPath(); cx.roundRect(px, py - h / 2, w, h, h / 2); cx.fill(); cx.beginPath(); cx.arc(q - 2 * side, py + h * .62, 8 * S, 0, 7); cx.fill(); cx.beginPath(); cx.arc(q - 14 * S * side, py + h * .95, 5 * S, 0, 7); cx.fill(); cx.fillStyle = '#17150f'; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.fillText(txt, px + w / 2, py + 1) } }
+  if (bubble) { const b = bubble; b.t += dt; const t = b.t, txt = b.txt ? (t < .1 ? '' : b.txt) : t < .5 ? '' : t < 1.4 ? 'so bored…' : t < 3.05 ? '. . .'.slice(0, 1 + 2 * (Math.floor(t * 3) % 3)) : '!'; if (t > (b.end || 4)) bubble = null; else if (txt) { const fs = clamp(30 * S, 17, 24), tw = 84 * S; let py = H - 326 * S; cx.font = `700 ${txt === '!' ? fs * 1.6 : fs}px Sg`; const w = Math.max(fs * 2.4, cx.measureText(txt).width + fs * 1.5), h = fs * 2.1, room = [me.x - tw - w - 8, W - me.x - tw - w - 8], side = room[1] > 0 && me.x < W * .62 || room[1] >= room[0] ? 1 : -1, px = clamp(side > 0 ? me.x + tw : me.x - tw - w, 8, Math.max(8, W - w - 8)), q = side > 0 ? px : px + w; if (Math.max(...room) < 0) py -= 44 * S;   // no room beside him: a little higher, above his head
+    cx.fillStyle = '#17150f'; cx.beginPath(); cx.roundRect(px - 3, py - h / 2 - 3, w + 6, h + 6, h / 2); cx.fill(); cx.beginPath(); cx.arc(q - 2 * side, py + h * .62, 8 * S + 3, 0, 7); cx.arc(q - 14 * S * side, py + h * .95, 5 * S + 3, 0, 7); cx.fill(); cx.fillStyle = txt === '!' ? '#ffd34d' : '#fff'; cx.beginPath(); cx.roundRect(px, py - h / 2, w, h, h / 2); cx.fill(); cx.beginPath(); cx.arc(q - 2 * side, py + h * .62, 8 * S, 0, 7); cx.fill(); cx.beginPath(); cx.arc(q - 14 * S * side, py + h * .95, 5 * S, 0, 7); cx.fill(); cx.fillStyle = '#17150f'; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.fillText(txt, px + w / 2, py + 1) } }
 }
 function launch(n, x, y) { SOUND.play('throw'); fly = { n, t: 0, x, y, tx: W * rnd(.44, .56), ty: H * rnd(.38, .46), d: n === 'hammer' ? .66 : .56, s0: (n === 'hammer' ? 330 : 190) * S, s1: n === 'hammer' ? Math.max(W * .75, H) * 2.1 : Math.max(W * .62, H * .9) * 1.45 } }
 function drawFly(dt) {
@@ -254,25 +285,31 @@ function drawFalling(dt) { const f = falling; f.t += dt; const t = f.t, y = f.y 
 
 /* ------------------------------------------------------------------ run */
 fit(); addEventListener('resize', fit); me.x = Math.min(W * .16, 260); let lastT = 0;
-/* the light of every scene: three colours, how fast the beams move, and whether the mirror ball hangs there */
-const LOOK = { club: { c: [[255, 30, 50], [30, 240, 90], [50, 90, 255]], v: 1, ball: 1 }, love: { c: [[255, 70, 130], [255, 170, 190], [150, 80, 255]], v: .35, ball: 1 }, kuthu: { c: [[255, 150, 10], [255, 40, 110], [40, 220, 110]], v: 1.5, ball: 0 } };
+/* the light belongs to the friends: three colours, and how fast the beams move. Without a friend there is no mirror ball and the page stays bright */
+const LOOK = { club: { c: [[255, 30, 50], [30, 240, 90], [50, 90, 255]], v: 1 }, kuthu: { c: [[255, 150, 10], [255, 40, 110], [40, 220, 110]], v: 1.3 }, groove: { c: [[255, 190, 40], [230, 50, 200], [40, 120, 255]], v: .8 } };
 let night = false; function lights(dt) {                             // when the drop comes, the mirror ball is already down
-  const on = SOUND.on && !calm, q = SOUND.scene, b = SOUND.beat, left = q.bars * 4 - b, L = LOOK[q.name] || LOOK.club; let a = 0, ball = 0;
-  if (on && q.name === 'club') { const bar = SOUND.bar; ball = bar > 6 && left > .5 ? 1 : 0; a = left < .8 ? 0 : bar >= 8 ? 1 : bar > 6 && bar < 7.75 ? .30 * (bar - 6) / 1.75 : 0 } else if (on && q.name !== 'walk') { ball = L.ball && left > 2 ? 1 : 0; a = b > (q.name === 'love' ? 4 : .02) && left > 1.5 ? 1 : 0 }
-  CLUB.draw(dt, a, ball, b, me.x, L); const n = CLUB.a > .45; if (n !== night) document.documentElement.classList.toggle('night', night = n)   // the text turns white while it is dark
+  const q = SOUND.scene, b = SOUND.beat, left = q.bars * 4 - b, bar = SOUND.bar; let a = 0, ball = 0;
+  if (q.guest && !calm) { if (q.name === 'club') { ball = bar > 6 && left > .5 ? 1 : 0; a = left < .8 ? 0 : bar >= 8 ? 1 : bar > 6 && bar < 7.75 ? .30 * (bar - 6) / 1.75 : 0 } else { ball = left > 2 ? 1 : 0; a = b > 3 && left > 1.5 ? 1 : 0 } }
+  CLUB.draw(dt, a, ball, b, me.x, LOOK[q.name] || LOOK.club); const n = CLUB.a > .45; if (n !== night) document.documentElement.classList.toggle('night', night = n)   // the text turns white while it is dark
 }
 function tick(dt) {
-  dt = Math.min(dt, .05); if (window.ASKING && ASKING()) return; const live = !calm || SOUND.on; if (live && SOUND.step(dt)) onScene(); if (live || want || cur && /pick|throw|panic|climb|duck/.test(cur.clip) || fly || dragon) advance(dt); else { me.clip = 'bored'; me.t = 0 }
+  dt = Math.min(dt, .05); if (window.ASKING && ASKING()) return; const live = !calm || SOUND.on || show !== 'mj'; if (busy()) quiet = clock; if (live && SOUND.step(dt)) onScene(); if (live || want || cur && /pick|throw|panic|climb|duck/.test(cur.clip) || fly || dragon) advance(dt); else { me.clip = 'bored'; me.t = 0 }
   me.x = clamp(me.x, 40 * S, W - 40 * S); cx.setTransform(dpr, 0, 0, dpr, 0, 0); cx.clearRect(0, 0, W, H); lights(dt); clock += dt; stage.dt = dt; litAt.length = 0; HIST.push({ t: clock, x: me.x, clip: me.clip, u: me.u || 0, flip: me.flip }); if (HIST.length > 120) HIST.shift(); GUESTS.step(stage); drawToy(dt); GUESTS.draw(stage, 'sky'); if (dragon) drawDragon(dt); if (croc) drawCroc(dt); if (sparks.length) drawSparks(dt); if (fly) drawFly(dt); if (hit) drawHit(dt); if (falling) drawFalling(dt); if (jelly) { jelly.step(dt); SOUND.muffle(jelly.cover) }
   poke.style.transform = `translate(${me.x - 62 * S}px,${H - 300 * S + me.dy}px)`; poke.style.width = 124 * S + 'px'; poke.style.height = 296 * S + 'px'
 }
 if (!manual) requestAnimationFrame(function f(t) { tick((t - lastT) / 1000); lastT = t; requestAnimationFrame(f) });
-const label = () => { sw.setAttribute('aria-pressed', auto); sw.textContent = auto ? 'Pranks: on' : 'Pranks: off' }; label();
-sw.onclick = () => { auto = !auto; if (!auto) GUESTS.bye(); trouble = false; localStorage.setItem('throws', auto ? 'on' : 'off'); label() };
-const provoke = () => { if (!me.away && !GUESTS.on('pass') && !fly && !hit && !dragon && !croc && !(cur && /pick|throw|panic|climb|duck/.test(cur.clip)) && !plan.some(p => p.grab || p.croc)) { want = true; plan = []; bubble = null; if (cur && /laugh|oops|bored|guitar|juggle|coffee/.test(cur.clip)) cur = null } };
+/* the menu at the top */
+const pickBtn = document.getElementById('show'), menu = document.getElementById('shows'), items = [...menu.querySelectorAll('button')];
+function label() { pickBtn.querySelector('b').textContent = SHOWS[show].name; pickBtn.querySelector('i').className = 'pic ' + show; items.forEach(b => b.setAttribute('aria-checked', b.value === show)) } label();
+const open = on => { if (on === !menu.hidden) return; menu.hidden = !on; pickBtn.setAttribute('aria-expanded', on); if (on) { (items.find(b => b.value === show) || items[0]).focus({ preventScroll: true }) } };
+pickBtn.onclick = () => open(menu.hidden); items.forEach(b => { b.onpointerenter = b.onfocus = () => fetchShow(b.value); b.onclick = () => { open(false); pickBtn.focus({ preventScroll: true }); choose(b.value) } });                      // what somebody points at is already on its way
+menu.onkeydown = e => { const i = items.indexOf(document.activeElement), n = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: -1 }[e.key]; if (n !== undefined) { e.preventDefault(); items.at(n % items.length).focus() } else if (e.key === 'Escape') { open(false); pickBtn.focus() } else if (e.key === 'Tab') open(false) };
+addEventListener('pointerdown', e => { if (!menu.hidden && !e.target.closest('#shows,#show')) open(false) });
+const provoke = () => { if (!me.away && !GUESTS.on('pass') && ready('throw') && !fly && !hit && !dragon && !croc && !(cur && /pick|throw|panic|climb|duck/.test(cur.clip)) && !plan.some(p => p.grab || p.croc)) { want = true; plan = []; bubble = null; if (cur && /laugh|oops|bored|look|lean|guitar|juggle|coffee/.test(cur.clip)) cur = null } };
 poke.onclick = e => { const a = e && e.clientX && document.elementsFromPoint(e.clientX, e.clientY).map(x => x.closest('a')).find(Boolean); a ? a.click() : provoke() };
 const script = (x, list) => { me.x = x; cur = null; want = false; plan = list.map(o => typeof o === 'string' ? { clip: o } : o) };
-window.TOY = { tick, prank(n) { plan = []; cur = null; prank(n) }, hello(music) { cur = null; scenes = 0; SOUND.cut({ name: 'walk', song: 'club', from: 0, bars: 4 }); summon(); plan = music ? [{ clip: ready('star') ? 'star' : 'spin' }] : [{ clip: 'bored', dur: 1.3 }]; if (!music) setTimeout(() => say('fine.', 1.8), 60); const g = Q.get('guest'); if (g) this.play(g) },
-  /* play('robot'), play('club'), play('bats'): jump to one scene or guest. ?guest=<id> does the same when the page opens */
-  play(id) { const g = GUESTS.list.find(g => g.id === id); return (g ? GUESTS.load(id) : Promise.resolve()).then(() => SOUND.cut(g?.kind === 'pass' ? { ...clubScene(12), from: 8 } : scene(id))).then(() => { plan = []; cur = null; onScene(); scenes = 1; if (g?.kind === 'pass') setTimeout(() => { trouble = true; GUESTS.come(id, stage) }, 900) }) }, get clipId() { return cur }, script, get S() { return S }, get left() { return plan.length + (cur ? 1 : 0) }, smash, jelly, stage, get state() { return { scene: SOUND.scene.name, beat: +SOUND.beat.toFixed(1), away: !!me.away, guests: GUESTS.here.map(g => g.id).join(), x: Math.round(me.x), clip: me.clip, hold: me.hold, fly: !!fly, croc: !!croc, dragon: !!dragon, y: Math.round(me.dy), light: +(CLUB.a || 0).toFixed(2), hit: hit && +hit.t.toFixed(2), goo: !!(jelly && jelly.on), thrown } }, throwNow(n) { click = { jelly: 'jelly-red' }[n] || n || ''; provoke() } };
+getMoves(MJ); addEventListener('load', () => setTimeout(() => { getMoves(THROW); getProps(SHOWS.throw.props) }, 300));   // first his dance, then what a click on him needs
+window.TOY = { tick, SHOWS, choose, fetchShow, prank(n) { return fetchShow('mix').then(() => { plan = []; cur = null; prank(n) }) }, hello(music) { cur = null; scenes = 0; SOUND.cut(nextScene()); onScene(); plan = music ? [{ clip: 'whirl' }, { clip: 'toe' }] : [{ clip: 'bored', dur: 1.3 }]; if (!music) setTimeout(() => say('fine.', 1.8), 60); const g = Q.get('guest'), k = Q.get('show'); if (g) this.play(g); else if (SHOWS[k]) choose(k) },
+  /* play('frogs'), play('bats'): this guest now. ?guest=<id> does the same when the page opens, ?show=<name> opens with another show */
+  play(id) { const g = GUESTS.list.find(g => g.id === id); if (!g) return Promise.reject(Error('no guest ' + id)); show = g.kind === 'pass' ? 'scare' : 'friends'; scenes = 1; label(); return Promise.all([fetchShow(show), GUESTS.load(id)]).then(() => cutTo(g.kind === 'pass' ? { name: 'scare', song: 'club', from: 8, bars: 4 } : party(id))).then(() => { if (g.kind === 'pass') { trouble = true; setTimeout(() => GUESTS.come(id, stage), 900) } }) }, get clipId() { return cur }, script, get S() { return S }, get left() { return plan.length + (cur ? 1 : 0) }, smash, jelly, stage, get state() { return { show, scene: SOUND.scene.name, beat: +SOUND.beat.toFixed(1), away: !!me.away, guests: GUESTS.here.map(g => g.id).join(), x: Math.round(me.x), clip: me.clip, hold: me.hold, fly: !!fly, croc: !!croc, dragon: !!dragon, y: Math.round(me.dy), light: +(CLUB.a || 0).toFixed(2), hit: hit && +hit.t.toFixed(2), goo: !!(jelly && jelly.on), thrown } }, throwNow(n) { click = { jelly: 'jelly-red' }[n] || n || ''; provoke() } };
 })();
