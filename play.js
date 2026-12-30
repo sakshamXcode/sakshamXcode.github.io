@@ -24,7 +24,7 @@
     };
     const card = $('#fcard'), floor = $('#forge .floor'), chip = $('#fanvil .ch'), num = $('#fanvil .ch b'), ham = $('#fanvil .hm'), box = $('#fanvil'); let k = 'split', day = 0, gold = 0, tiles = [], labels = [], C = 28, R = 3, kf = 1, over = -1;
     const lay = () => {                                              // the calendar on the floor, drawn in perspective
-      const W = floor.clientWidth, H = floor.clientHeight, small = W < 1001; C = small ? 14 : 28; R = 84 / C; kf = small ? .97 : .93; const y = r => H * Math.pow(r / R, small ? 1.2 : 1.4), x = (c, yy) => W / 2 + (c / C - .5) * W * (kf + (1 - kf) * yy / H); let s = '', t = '';
+      const W = floor.clientWidth, H = floor.clientHeight, small = W < 1001; if (!W || !H) return; C = small ? 14 : 28; R = 84 / C; kf = small ? .97 : .93; const y = r => H * Math.pow(r / R, small ? 1.2 : 1.4), x = (c, yy) => W / 2 + (c / C - .5) * W * (kf + (1 - kf) * yy / H); let s = '', t = '';
       for (let r = R; r--;) for (let c = 0; c < C; c++) { const a = y(r), b = y(r + 1), m = (a + b) / 2; s += `<polygon points="${x(c, a)},${a} ${x(c + 1, a)},${a} ${x(c + 1, b)},${b} ${x(c, b)},${b}"/>`; t += `<text x="${x(c + .5, m)}" y="${m}" style="font-size:${Math.min(19, (b - a) * .42, W / C * .4)}px">${(R - 1 - r) * C + c + 1}</text>` }
       floor.innerHTML = `<svg viewBox="0 0 ${W} ${H}" aria-hidden="true">${s}${t}</svg>`; tiles = all('polygon', floor); labels = all('text', floor); paint()
     };
