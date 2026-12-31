@@ -18,7 +18,7 @@ My page, with a 3D toy of me living on the bottom edge of your browser window. H
 - **ALEX:** ask the small computer what your agents are doing. It asks you before it stops anything.
 - **Troupe Lite:** run the same job twice on a stage, without and with house rules, and see who finds the empty login.
 - **trAIn:** a station board asks interview questions, tickets answer, and a locomotive has opinions.
-- **Your Goldfish** is a pond full of date ideas, and **The Saksham World** is a robot who was not sleeping.
+- **Your Goldfish** is a pond full of date ideas, and **The Outsider**, my portfolio, is a small newspaper. Turn its pages, or wait and it turns them itself.
 
 He watches, and reacts to what you do. The scenes are examples of how each project behaves; nothing you press leaves your browser.
 
